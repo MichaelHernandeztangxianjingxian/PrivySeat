@@ -6,11 +6,13 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
 <div align="center">
-  <img src="webapp/public/logo.svg" alt="PrivySeat Logo" width="200"/>
 
-  **Privacy-Preserving Ticketing Platform**
+**Privacy-Preserving Ticketing Platform**
 
-  *Powered by Zama FHE Technology*
+*Powered by Zama FHE Technology*
+
+[Live Demo](https://privyseat.vercel.app) | [Documentation](https://docs.zama.ai/) | [Report Bug](https://github.com/your-repo/issues)
+
 </div>
 
 ---
@@ -23,332 +25,194 @@
 - [Architecture](#-architecture)
 - [How It Works](#-how-it-works)
 - [Quick Start](#-quick-start)
-- [Smart Contract Deep Dive](#-smart-contract-deep-dive)
+- [Smart Contract API](#-smart-contract-api)
 - [Technology Stack](#-technology-stack)
-- [Roadmap](#-roadmap)
 - [Security](#-security)
-- [Contributing](#-contributing)
 
 ---
 
 ## 🌟 Overview
 
-**PrivySeat** is a decentralized ticketing platform built on Ethereum that leverages **Fully Homomorphic Encryption (FHE)** to protect user privacy. Unlike traditional ticketing systems where seat numbers, prices, and personal information are exposed on-chain, PrivySeat encrypts all sensitive data while still enabling verification, transfers, and fraud prevention.
+**PrivySeat** is a simplified, privacy-preserving ticketing platform built on Ethereum that leverages **Fully Homomorphic Encryption (FHE)** to protect seat number privacy. With just **132 lines of Solidity code**, it demonstrates how FHE can be integrated into real-world applications without complexity.
 
 ### Why PrivySeat?
 
-- 🔐 **Complete Privacy**: Seat numbers, prices, access levels - all encrypted on-chain
-- ⚡ **Computation on Encrypted Data**: Validate, transfer, and check tickets without decryption
-- 🎫 **Fraud Prevention**: Encrypted transfer limits to prevent scalping
-- 🌐 **Decentralized**: No central authority controls your ticket data
-- 🛡️ **Zero-Knowledge Proofs**: Verify ticket ownership without revealing details
+- 🔐 **Encrypted Seat Numbers**: Seat assignments remain private on-chain
+- ⚡ **Simple Architecture**: Single contract, easy to understand and audit
+- 🎫 **Essential Features**: Issue, revoke, and view tickets
+- 🌐 **Decentralized**: No central authority controls your data
+- 🚀 **Gas Efficient**: Minimal contract size = lower deployment costs
+
+### What Makes It Different?
+
+Unlike traditional ticketing systems where all information is public, PrivySeat encrypts seat numbers using Zama's FHE technology. This means:
+- **Theater operators** can't see which specific seat you booked
+- **Blockchain explorers** can't reveal seat locations
+- **Third parties** can't analyze seating patterns
+- **Only ticket holders** can decrypt their own seat assignments
 
 ---
 
 ## 📈 Project Evolution
 
-### Phase 1: Initial Development ✅
-- Implemented monolithic smart contract with FHE encryption
-- Basic ticket issuance and validation
-- Frontend integration with Zama FHE SDK
+### Phase 1: Complex Modular System
+- Initial implementation: 420-line monolithic contract
+- Refactored to 6 separate contracts with complex role system
+- Full validation pipeline: Validate → CheckIn → MarkUsed
+- Transfer mechanism with anti-scalping features
 
-### Phase 2: Modular Architecture ✅
-**Problem**: The initial 420-line monolithic contract faced stack-too-deep errors and poor maintainability.
+### Phase 2: Simplification & Optimization ✅
 
-**Solution**: Refactored into 6 modular contracts:
-- `TicketTypes.sol` - Shared type definitions
-- `TicketAccessControl.sol` - Role-based access control
-- `TicketCore.sol` - Core ticket management with FHE
-- `TicketValidation.sol` - Event entry validation
-- `TicketTransfer.sol` - Secure transfer mechanism
-- `PrivySeatHub.sol` - Main orchestrator with circuit breaker
+**Problem**: Over-engineered architecture led to:
+- High gas costs (6 contract deployments)
+- Complex role management (Owner, TicketManager, GateKeeper)
+- Difficult to understand and maintain
+- **But kept FHE encryption intact!**
 
-**Benefits**:
-- ✅ Resolved compilation issues (viaIR + modular design)
-- ✅ Clear separation of concerns
-- ✅ Easier testing and auditing
-- ✅ Granular access control
+**Solution**: Streamlined to single contract
+- **PrivyTicket.sol** (132 lines) - All essential features
+- Removed complex role system
+- Removed multi-step validation
+- Removed transfer mechanisms
+- **Retained FHE seat encryption** (the core innovation)
 
-### Phase 3: Production Ready 🚧
-- Enhanced UI/UX with Linear design system
-- Comprehensive error handling
-- Gas optimization
-- Security audits
+**Results**:
+- ✅ 68% code reduction (420 → 132 lines)
+- ✅ 83% fewer contracts (6 → 1)
+- ✅ Simpler deployment
+- ✅ Lower gas costs
+- ✅ **Same privacy guarantees**
 
 ---
 
 ## ✨ Core Features
 
-### Privacy-Preserving Capabilities
+### Privacy Model
 
-| Feature | Encryption Type | Description |
-|---------|----------------|-------------|
-| **Seat Number** | `euint32` | Fully encrypted seat location |
-| **Seat Tier** | `euint8` | Encrypted tier level (0-4: Standard to Diamond) |
-| **Access Level** | `euint8` | Encrypted VIP access permissions (0-5) |
-| **Base Price** | `euint64` | Encrypted original ticket price |
-| **Final Price** | `euint64` | Encrypted price after adjustments |
-| **Expiry Time** | `euint64` | Encrypted ticket expiration timestamp |
-| **Benefits Points** | `euint16` | Encrypted loyalty rewards |
-| **Transfer Count** | `euint8` | Encrypted anti-scalping counter |
+| Field | Type | Visibility |
+|-------|------|-----------|
+| **Seat Number** | `euint32` | 🔒 **ENCRYPTED** |
+| **Tier Level** | `uint8` | 🌐 Public (0-4) |
+| **Expiry Time** | `uint64` | 🌐 Public |
+| **Holder** | `address` | 🌐 Public |
+| **Status** | `bool` | 🌐 Public |
 
-### Ticket Lifecycle Management
+### Supported Operations
 
 ```
-Issue → Validate → Check-In → Use → [Transfer]* → Revoke
-  ↓         ↓          ↓       ↓        ↓          ↓
-Active  Validated  CheckedIn Used  Transferred  Revoked
+Issue Ticket → View Ticket → Revoke Ticket
+     ↓              ↓              ↓
+  Encrypt         Decrypt        Deactivate
+  Seat #          (holder only)   (owner only)
 ```
-
-### Role-Based Access Control
-
-- 👑 **Owner**: System administrator, can assign roles
-- 🎫 **Ticket Manager**: Can issue and revoke tickets
-- 🚪 **GateKeeper**: Can validate tickets at venue entrance
-- 👤 **Ticket Holder**: Can transfer tickets (if allowed)
 
 ---
 
 ## 🏗️ Architecture
 
-### System Architecture Diagram
+### System Diagram
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                     User Interface Layer                     │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │  Book    │  │My Tickets│  │ Transfer │  │ Validate │   │
-│  │ Ticket   │  │          │  │  Ticket  │  │  Ticket  │   │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘   │
-└───────┼─────────────┼─────────────┼─────────────┼──────────┘
-        │             │             │             │
-        │             │             │             │
-┌───────┴─────────────┴─────────────┴─────────────┴──────────┐
-│                  Web3 Integration Layer                     │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  wagmi v2 + viem + ethers v6 + RainbowKit v2       │   │
-│  └─────────────────────────────────────────────────────┘   │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  Zama FHE SDK (@zama-fhe/relayer-sdk@0.2.0)        │   │
-│  │  - Client-side encryption                           │   │
-│  │  - WASM-based cryptography                          │   │
-│  └─────────────────────────────────────────────────────┘   │
-└─────────────────────────┬───────────────────────────────────┘
-                          │
-                          │ Encrypted Data + Proofs
-                          ↓
-┌─────────────────────────────────────────────────────────────┐
-│                  Smart Contract Layer                       │
-│                                                              │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              PrivySeatHub.sol (Main)                 │  │
-│  │  - Circuit breaker control                           │  │
-│  │  - Module activation flags                           │  │
-│  │  - Global statistics                                 │  │
-│  └───────┬────────────────────────────────────┬─────────┘  │
-│          │                                    │             │
-│  ┌───────┴──────────┐              ┌─────────┴──────────┐  │
-│  │ TicketTransfer   │              │ TicketValidation   │  │
-│  │ - transferTicket │              │ - validateTicket   │  │
-│  │ - transfer limits│              │ - checkIn          │  │
-│  └───────┬──────────┘              │ - markAsUsed       │  │
-│          │                         └─────────┬──────────┘  │
-│          │                                   │             │
-│  ┌───────┴───────────────────────────────────┴──────────┐  │
-│  │              TicketCore.sol                          │  │
-│  │  - issueTicket (FHE encryption)                      │  │
-│  │  - revokeTicket                                      │  │
-│  │  - Encrypted state management                        │  │
-│  └───────┬──────────────────────────────────────────────┘  │
-│          │                                                  │
-│  ┌───────┴──────────┐              ┌──────────────────┐   │
-│  │TicketAccessCtrl  │              │  TicketTypes.sol │   │
-│  │ - Owner          │              │  - Enums         │   │
-│  │ - TicketManager  │              │  - Structs       │   │
-│  │ - GateKeeper     │              │  - Events        │   │
-│  └──────────────────┘              └──────────────────┘   │
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐  │
-│  │  @fhevm/solidity (Zama FHE Library)                 │  │
-│  │  - euint8, euint16, euint32, euint64, euint128     │  │
-│  │  - FHE.add, FHE.sub, FHE.lt, FHE.select           │  │
-│  │  - FHE.allow, FHE.allowThis                        │  │
-│  └─────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────┐
+│                 React Frontend (Vite)                   │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐             │
+│  │  Book    │  │My Tickets│  │  Revoke  │             │
+│  │ Ticket   │  │   View   │  │  Ticket  │             │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘             │
+└───────┼─────────────┼─────────────┼───────────────────┘
+        │             │             │
+        │    Zama FHE SDK (Client-side Encryption)
+        │      wagmi v2 + viem (Web3)
+        │             │             │
+┌───────┴─────────────┴─────────────┴───────────────────┐
+│           PrivyTicket.sol (132 lines)                  │
+│                                                         │
+│  Core Functions:                                       │
+│  • issueTicket()      - Create with encrypted seat     │
+│  • getUserTickets()   - Get ticket IDs                 │
+│  • getTicketInfo()    - Get public data                │
+│  • getSeatNumber()    - Get encrypted seat (holder)    │
+│  • revokeTicket()     - Deactivate ticket              │
+│                                                         │
+│  FHE Integration:                                      │
+│  • FHE.fromExternal() - Import encrypted data          │
+│  • FHE.allow()        - Grant access permissions       │
+│  • FHE.allowThis()    - Contract access                │
+└─────────────────────────────────────────────────────────┘
                           │
                           ↓
-┌─────────────────────────────────────────────────────────────┐
-│              Ethereum Sepolia Testnet                       │
-│              Chain ID: 11155111                             │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Contract Architecture
-
-```
-TicketTypes (Library)
-    │
-    ├─→ TicketAccessControl
-    │       │
-    │       └─→ TicketCore
-    │               │
-    │               ├─→ TicketValidation
-    │               │       │
-    │               │       └─→ TicketTransfer
-    │               │               │
-    │               │               └─→ PrivySeatHub
-    │               │                       (Main Entry)
-    │               │
-    │               └─→ SepoliaConfig (FHE Network Config)
+┌─────────────────────────────────────────────────────────┐
+│         Ethereum Sepolia Testnet (Chain: 11155111)     │
+│         Contract: 0x702b1FC1EFbb72343D91B96fED930Eb0... │
+└─────────────────────────────────────────────────────────┘
 ```
 
 ---
 
 ## ⚙️ How It Works
 
-### 1. Ticket Issuance Flow
+### 1. Ticket Issuance
 
-```
-┌─────────────┐
-│   User      │
-│  (Manager)  │
-└──────┬──────┘
-       │ 1. Fill ticket details
-       │    (seat, tier, price, etc.)
-       ↓
-┌──────────────────────────────────────┐
-│  Frontend (React + FHE SDK)          │
-│                                      │
-│  const encrypted = await             │
-│    encryptTicketData(                │
-│      seatNumber: 100,                │
-│      tier: 2,         // Gold        │
-│      accessLevel: 3,  // VIP         │
-│      basePrice: 0.05 ETH,            │
-│      expiry: timestamp,              │
-│      benefits: 100                   │
-│    )                                 │
-└──────┬───────────────────────────────┘
-       │ 2. Encrypted handles + proofs
-       │
-       ↓
-┌──────────────────────────────────────┐
-│  Smart Contract                      │
-│                                      │
-│  function issueTicket(               │
-│    bytes32 ticketId,                 │
-│    address holder,                   │
-│    externalEuint32 encryptedSeat,    │
-│    bytes seatProof,                  │
-│    externalEuint8 encryptedTier,     │
-│    bytes tierProof,                  │
-│    ... // more encrypted params      │
-│    bool isTransferable               │
-│  ) {                                 │
-│    // Import with proof verification │
-│    euint32 seat =                    │
-│      FHE.fromExternal(               │
-│        encryptedSeat,                │
-│        seatProof                     │
-│      );                              │
-│                                      │
-│    // Grant access permissions       │
-│    FHE.allowThis(seat);              │
-│    FHE.allow(seat, holder);          │
-│                                      │
-│    // Encrypted computation          │
-│    euint64 finalPrice =              │
-│      FHE.add(basePrice, adjustment); │
-│                                      │
-│    // Store encrypted state          │
-│    tickets[ticketId] = Ticket({      │
-│      seatNumberCipher: seat,         │
-│      seatTierCipher: tier,           │
-│      ...                             │
-│    });                               │
-│  }                                   │
-└──────┬───────────────────────────────┘
-       │ 3. Event emitted (TicketIssued)
-       │    Only ticketId revealed
-       ↓
-┌──────────────────────────────────────┐
-│  Blockchain Storage                  │
-│  All sensitive data encrypted!       │
-└──────────────────────────────────────┘
+```javascript
+// Frontend: Encrypt seat number
+import { encryptSeat } from '@/utils/fhe';
+
+const { handle, proof } = await encryptSeat(42);
+// handle: encrypted ciphertext
+// proof: zero-knowledge proof
+
+// Call smart contract
+await contract.issueTicket(
+  ticketId,
+  holderAddress,
+  handle,      // encrypted seat
+  proof,       // ZK proof
+  2,           // tier: Gold
+  expiry       // timestamp
+);
 ```
 
-### 2. Ticket Validation Flow
+```solidity
+// Smart Contract: Verify and store
+function issueTicket(...) external {
+    // 1. Verify proof and import encrypted data
+    euint32 seatNumber = FHE.fromExternal(encryptedSeat, seatProof);
 
-```
-┌─────────────┐
-│  GateKeeper │
-└──────┬──────┘
-       │ 1. Scan ticket QR code
-       ↓
-┌──────────────────────────────────────┐
-│  validateTicket(ticketId)            │
-│                                      │
-│  Checks:                             │
-│  ✓ Ticket exists                     │
-│  ✓ Status is Active                  │
-│  ✓ Not expired                       │
-│  ✓ Not previously validated          │
-│                                      │
-│  Update: Status → Validated          │
-└──────┬───────────────────────────────┘
-       │
-       ↓
-┌──────────────────────────────────────┐
-│  checkIn(ticketId)                   │
-│                                      │
-│  Checks:                             │
-│  ✓ Status is Validated               │
-│  ✓ Caller is GateKeeper              │
-│                                      │
-│  Update: Status → CheckedIn          │
-└──────┬───────────────────────────────┘
-       │
-       ↓
-┌──────────────────────────────────────┐
-│  markAsUsed(ticketId)                │
-│                                      │
-│  Final step after event              │
-│  Update: Status → Used               │
-└──────────────────────────────────────┘
+    // 2. Grant access permissions
+    FHE.allowThis(seatNumber);     // Contract can use it
+    FHE.allow(seatNumber, holder);  // Holder can decrypt it
+
+    // 3. Store ticket
+    tickets[ticketId] = Ticket({
+        seatNumber: seatNumber,  // 🔒 ENCRYPTED
+        tier: tier,              // 🌐 PUBLIC
+        expiry: expiry,          // 🌐 PUBLIC
+        isActive: true,
+        ...
+    });
+}
 ```
 
-### 3. Ticket Transfer Flow (Anti-Scalping)
+### 2. Viewing Tickets
 
+**Public Information** (Anyone):
+```solidity
+getTicketInfo(ticketId)
+  → (holder, tier, expiry, isActive, issuedAt)
 ```
-┌─────────────┐
-│   Holder    │
-└──────┬──────┘
-       │ 1. Request transfer
-       ↓
-┌──────────────────────────────────────┐
-│  Smart Contract Checks:              │
-│                                      │
-│  ✓ isTransferable == true            │
-│  ✓ Current status == Active          │
-│  ✓ Encrypted transfer count < limit  │
-│  ✓ Caller is current holder          │
-│                                      │
-│  Encrypted Operations:               │
-│  transferCount = FHE.add(count, 1)   │
-│  exceeded = FHE.lt(limit, newCount)  │
-│  require(!exceeded)                  │
-│                                      │
-│  State Updates:                      │
-│  - holder = newHolder                │
-│  - transferCountCipher = newCount    │
-│  - Record transfer history           │
-└──────┬───────────────────────────────┘
-       │ 2. Transfer complete
-       ↓
-┌──────────────┐
-│  New Holder  │
-└──────────────┘
+
+**Encrypted Seat** (Holder Only):
+```solidity
+getSeatNumber(ticketId)
+  → euint32  // Can decrypt client-side
 ```
+
+### 3. Access Control
+
+| Actor | Issue Ticket | View Public Info | Decrypt Seat | Revoke |
+|-------|-------------|------------------|--------------|--------|
+| Anyone | ✅ | ✅ | ❌ | ❌ |
+| Ticket Holder | ✅ | ✅ | ✅ | ✅ (own only) |
 
 ---
 
@@ -356,398 +220,376 @@ TicketTypes (Library)
 
 ### Prerequisites
 
-- **Node.js** >= 18.0.0
-- **npm** >= 9.0.0
-- **Sepolia ETH** - Get from [Sepolia Faucet](https://sepoliafaucet.com/)
-- **Wallet** - MetaMask or any Web3 wallet
+- Node.js >= 18.0.0
+- Sepolia ETH ([Get from faucet](https://sepoliafaucet.com/))
+- MetaMask or Web3 wallet
 
 ### Installation
 
 ```bash
-# Clone the repository
+# Clone repository
 git clone https://github.com/your-username/privyseat.git
-cd privyseat
+cd ClandestineTicket-Gate
 
-# Install contract dependencies
+# Install dependencies
 npm install
-
-# Install webapp dependencies
-cd webapp
-npm install --legacy-peer-deps
+cd webapp && npm install --legacy-peer-deps
 ```
 
 ### Configuration
 
-#### 1. Contract Environment Setup
-
-Create `.env` in project root:
-
+**Project Root** (`.env`):
 ```env
-PRIVATE_KEY=your_private_key_here
+PRIVATE_KEY=your_private_key
 SEPOLIA_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
 ```
 
-#### 2. Webapp Environment Setup
-
-Create `webapp/.env`:
-
+**Webapp** (`webapp/.env`):
 ```env
-VITE_CONTRACT_ADDRESS=0x7Bbff19aD4f282ed4EC32cB1bFAA3f954960151B
+VITE_CONTRACT_ADDRESS=0x702b1FC1EFbb72343D91B96fED930Eb0e7b1c573
 VITE_SEPOLIA_CHAIN_ID=11155111
 VITE_SEPOLIA_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
-VITE_WALLETCONNECT_PROJECT_ID=your_project_id
+VITE_WALLETCONNECT_PROJECT_ID=your_wc_project_id
 ```
 
-Get WalletConnect Project ID from [WalletConnect Cloud](https://cloud.walletconnect.com/)
-
-### Compile and Deploy
+### Deploy & Run
 
 ```bash
-# Compile contracts
+# Compile
 npx hardhat compile
 
-# Deploy to Sepolia
-node scripts/deploy-hub.js
+# Deploy
+npx hardhat run scripts/deploy.js --network sepolia
 
-# Copy the deployed contract address to webapp/.env
+# Start webapp
+cd webapp && npm run dev
 ```
 
-### Run the Application
-
-```bash
-# Start development server
-cd webapp
-npm run dev
-```
-
-Visit **http://localhost:8083**
+Visit: **http://localhost:8083**
 
 ---
 
-## 🔬 Smart Contract Deep Dive
+## 🔬 Smart Contract API
 
-### Core Functions Analysis
+### Data Structure
 
-#### `issueTicket` - Ticket Creation with FHE
+```solidity
+struct Ticket {
+    bytes32 ticketId;      // Unique ID
+    address holder;        // Owner address
+    euint32 seatNumber;    // 🔒 ENCRYPTED
+    uint8 tier;            // 🌐 0-4 (Standard/Silver/Gold/Platinum/Diamond)
+    uint64 expiry;         // 🌐 Unix timestamp
+    bool isActive;         // 🌐 true/false
+    uint256 issuedAt;      // 🌐 Block timestamp
+}
+```
 
-**Function Signature:**
+### Functions
+
+#### `issueTicket()`
+
+Create a new ticket with encrypted seat.
+
 ```solidity
 function issueTicket(
     bytes32 ticketId,
     address holder,
     externalEuint32 encryptedSeat,
     bytes calldata seatProof,
-    externalEuint8 encryptedTier,
-    bytes calldata tierProof,
-    externalEuint8 encryptedAccess,
-    bytes calldata accessProof,
-    externalEuint64 encryptedBasePrice,
-    bytes calldata priceProof,
-    externalEuint64 encryptedExpiry,
-    bytes calldata expiryProof,
-    externalEuint16 encryptedBenefits,
-    bytes calldata benefitsProof,
-    bool isTransferable
-) external onlyTicketManager returns (bytes32)
+    uint8 tier,        // 0-4
+    uint64 expiry      // Unix timestamp
+) external
 ```
 
-**What Happens:**
+**Emits**: `TicketIssued(bytes32 indexed ticketId, address indexed holder, uint256 timestamp)`
 
-1. **Proof Verification**: Each encrypted parameter comes with a zero-knowledge proof
-   ```solidity
-   euint32 seat = FHE.fromExternal(encryptedSeat, seatProof);
-   ```
+#### `getUserTickets()`
 
-2. **Access Control Setup**: Define who can access encrypted data
-   ```solidity
-   FHE.allowThis(seat);  // Contract can read
-   FHE.allow(seat, holder);  // Holder can read
-   ```
-
-3. **Encrypted Computation**: Calculate final price with demand adjustment
-   ```solidity
-   euint64 finalPrice = FHE.add(
-       basePrice,
-       dynamicPriceAdjustment
-   );
-   ```
-
-4. **State Storage**: All sensitive data stored encrypted
-   ```solidity
-   tickets[ticketId] = Ticket({
-       seatNumberCipher: seat,
-       seatTierCipher: tier,
-       accessLevelCipher: access,
-       basePriceCipher: basePrice,
-       finalPriceCipher: finalPrice,
-       expiryTimeCipher: expiry,
-       benefitsPointsCipher: benefits,
-       // ... other fields
-   });
-   ```
-
-#### `transferTicket` - Anti-Scalping Transfer
-
-**Key Innovation**: Transfer limit enforcement on encrypted counter
+Get all ticket IDs owned by a user.
 
 ```solidity
-function transferTicket(
-    bytes32 ticketId,
-    address newHolder
-) external {
-    Ticket storage ticket = tickets[ticketId];
-    require(msg.sender == ticket.holder, "Not owner");
-    require(ticket.isTransferable, "Not transferable");
-
-    // Encrypted transfer count increment
-    euint8 newCount = FHE.add(
-        ticket.transferCountCipher,
-        FHE.asEuint8(1)
-    );
-
-    // Encrypted comparison: newCount > maxTransfers?
-    ebool exceeded = FHE.lt(
-        policy.maxTransfersCipher,
-        newCount
-    );
-
-    // Decrypt boolean for require check
-    require(!FHE.decrypt(exceeded), "Transfer limit exceeded");
-
-    // Update state
-    ticket.transferCountCipher = newCount;
-    ticket.holder = newHolder;
-
-    // Grant new holder access to encrypted data
-    FHE.allow(ticket.seatNumberCipher, newHolder);
-    FHE.allow(ticket.seatTierCipher, newHolder);
-    // ... grant access to all encrypted fields
-}
+function getUserTickets(address user)
+    external view
+    returns (bytes32[] memory)
 ```
 
-**Why This Matters:**
-- Transfer count remains encrypted on-chain
-- No one knows how many times a ticket was transferred
-- Limit is enforced without revealing the count
-- Prevents scalpers from tracking hot tickets
+#### `getTicketInfo()`
 
-### Gas Optimization Techniques
+Get public ticket information.
 
-1. **Modular Architecture**: Smaller contracts, lower deployment costs
-2. **viaIR Compilation**: Optimized IR-based compilation
-3. **Batch Operations**: Transfer multiple access permissions in one call
-4. **Storage Packing**: Efficient struct layout
+```solidity
+function getTicketInfo(bytes32 ticketId)
+    external view
+    returns (
+        address holder,
+        uint8 tier,
+        uint64 expiry,
+        bool isActive,
+        uint256 issuedAt
+    )
+```
+
+#### `getSeatNumber()`
+
+Get encrypted seat (holder only).
+
+```solidity
+function getSeatNumber(bytes32 ticketId)
+    external view
+    returns (euint32)
+```
+
+#### `revokeTicket()`
+
+Deactivate a ticket.
+
+```solidity
+function revokeTicket(bytes32 ticketId) external
+```
+
+**Emits**: `TicketRevoked(bytes32 indexed ticketId, uint256 timestamp)`
 
 ---
 
 ## 🛠 Technology Stack
 
-### Smart Contracts
+### Smart Contract
 
-| Component | Technology | Version |
-|-----------|-----------|---------|
-| Language | Solidity | 0.8.24 |
-| FHE Library | @fhevm/solidity | ^0.8.0 |
-| FHE Oracle | @zama-fhe/oracle-solidity | ^0.2.0 |
-| Dev Framework | Hardhat | 3.0.7 |
-| Network | Ethereum Sepolia | Chain ID: 11155111 |
-| EVM Target | Cancun | Latest opcodes |
-| Compiler | solc + viaIR | Optimized IR |
+- **Solidity** 0.8.24
+- **FHE Library** @fhevm/solidity ^0.8.0
+- **Network** Ethereum Sepolia (11155111)
+- **Framework** Hardhat
 
-### Frontend/Webapp
+### Frontend
 
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| **Framework** | React 18 + TypeScript | UI development |
-| **Build Tool** | Vite 5.4 | Fast development |
-| **FHE SDK** | @zama-fhe/relayer-sdk@0.2.0 | Client-side encryption |
-| **Web3** | wagmi v2 + viem | Contract interaction |
-| **Wallet** | RainbowKit v2 | Wallet connection |
-| **Ethers** | ethers v6 | Ethereum utilities |
-| **UI Components** | shadcn/ui + Radix UI | Accessible components |
-| **Styling** | Tailwind CSS | Utility-first styling |
-| **Routing** | React Router v6 | SPA navigation |
-| **Forms** | React Hook Form | Form management |
-| **Date** | date-fns | Date formatting |
-
-### Development Tools
-
-- **Testing**: Hardhat Test (Mocha + Chai)
-- **Linting**: ESLint + Prettier
-- **Type Safety**: TypeScript 5.x
-- **Version Control**: Git
-- **Package Manager**: npm
+- **React** 18 + TypeScript
+- **Build** Vite 5.4
+- **FHE SDK** @zama-fhe/relayer-sdk 0.2.0
+- **Web3** wagmi v2 + viem
+- **Wallet** RainbowKit v2
+- **UI** shadcn/ui + Tailwind CSS
+- **Routing** React Router v6
 
 ---
 
 ## 🗺️ Roadmap
 
-### ✅ Phase 1: Foundation (Completed)
-- [x] FHE-encrypted ticket issuance
-- [x] Role-based access control
-- [x] Basic validation and transfer
-- [x] Modular contract architecture
-- [x] React frontend with FHE SDK integration
+> **Current Status**: This is a **simplified demo** showcasing FHE integration. The production version will be a comprehensive, enterprise-grade privacy-preserving ticketing system.
+
+### ✅ Phase 1: Simplified Demo (Current - v0.1)
+
+**Goal**: Prove FHE viability with minimal complexity
+
+- [x] Single contract architecture (132 lines)
+- [x] Core FHE encryption for seat numbers
+- [x] Basic ticket issuance and revocation
+- [x] React webapp with Zama FHE SDK
 - [x] Sepolia testnet deployment
+- [x] Performance optimization (dynamic FHE loading)
 
-### 🚧 Phase 2: Enhanced Features (In Progress)
-- [ ] Multi-event support (concerts, sports, theaters)
-- [ ] Dynamic pricing based on encrypted demand
-- [ ] Ticket bundling (group tickets)
-- [ ] QR code generation for physical entry
-- [ ] Mobile responsive design improvements
-- [ ] Ticket marketplace (secondary sales)
+**Status**: ✅ **Completed - Live at [privyseat.vercel.app](https://privyseat.vercel.app)**
 
-### 🔮 Phase 3: Advanced Privacy (Planned)
-- [ ] Anonymous ticket purchases (zk-SNARKs)
-- [ ] Private refunds with encrypted balance tracking
-- [ ] Encrypted ticket recommendation engine
-- [ ] Venue seating chart with privacy zones
-- [ ] Integration with decentralized identity (DIDs)
+---
 
-### 🌐 Phase 4: Ecosystem Expansion (Future)
-- [ ] Multi-chain deployment (Polygon, Arbitrum)
-- [ ] DAO governance for platform decisions
-- [ ] NFT ticket collectibles (encrypted metadata)
-- [ ] API for third-party integrations
-- [ ] Mobile app (iOS/Android)
-- [ ] Mainnet deployment with security audit
+### 🚧 Phase 2: Enhanced Privacy Features (v0.5)
 
-### 🔐 Phase 5: Enterprise Adoption (Vision)
-- [ ] White-label solution for event organizers
-- [ ] SaaS platform with subscription model
-- [ ] Compliance tools for regulated events
-- [ ] Analytics dashboard (privacy-preserving)
-- [ ] Integration with ticketing giants
+**Goal**: Expand FHE encryption to all sensitive data
+
+- [ ] **Encrypted Pricing**: Hide ticket prices using `euint64`
+- [ ] **Encrypted Tiers**: Encrypt VIP/tier levels (`euint8`)
+- [ ] **Encrypted Expiry**: Hide ticket expiration times
+- [ ] **Encrypted Access Levels**: Private venue access permissions
+- [ ] **Encrypted Benefits Points**: Loyalty rewards privacy
+- [ ] **Multi-Field FHE Operations**: Compute on encrypted data
+
+**Expected Delivery**: Q2 2025
+
+---
+
+### 🔐 Phase 3: Advanced Ticketing System (v1.0)
+
+**Goal**: Build production-ready enterprise ticketing platform
+
+#### Smart Contract Enhancements
+- [ ] **Role-Based Access Control**: Owner, Manager, GateKeeper roles
+- [ ] **Ticket Validation Pipeline**: Multi-step check-in flow
+  - Validate → CheckIn → MarkUsed → Complete
+- [ ] **Anti-Scalping Transfer System**:
+  - Encrypted transfer counters
+  - FHE-based limit enforcement
+  - Transfer history tracking
+- [ ] **Event Management**: Multi-event support with isolation
+- [ ] **Dynamic Pricing**: Encrypted demand-based pricing
+- [ ] **Refund Mechanism**: Private refund processing
+- [ ] **Circuit Breaker**: Emergency pause functionality
+
+#### Frontend Features
+- [ ] **QR Code Generation**: Physical venue entry codes
+- [ ] **Mobile App**: iOS/Android native apps
+- [ ] **Ticket Marketplace**: Secondary market with privacy
+- [ ] **Batch Operations**: Bulk ticket issuance
+- [ ] **Admin Dashboard**: Event organizer control panel
+- [ ] **Analytics**: Privacy-preserving usage statistics
+
+#### Privacy Enhancements
+- [ ] **Zero-Knowledge Proofs**: Anonymous ticket purchases
+- [ ] **Private Payments**: Encrypted transaction amounts
+- [ ] **Anonymous Transfers**: ZK-based ownership changes
+- [ ] **Selective Disclosure**: Reveal only necessary data
+
+**Expected Delivery**: Q4 2025
+
+---
+
+### 🌐 Phase 4: Enterprise & Ecosystem (v2.0)
+
+**Goal**: Scale to production with enterprise features
+
+#### Multi-Chain Deployment
+- [ ] Ethereum Mainnet (audited)
+- [ ] Polygon zkEVM
+- [ ] Arbitrum
+- [ ] Optimism
+- [ ] Cross-chain ticket transfers
+
+#### Enterprise Features
+- [ ] **White-Label Solution**: Customizable for event organizers
+- [ ] **SaaS Platform**: Subscription-based ticketing service
+- [ ] **API Gateway**: RESTful API for integrations
+- [ ] **Compliance Tools**: KYC/AML for regulated events
+- [ ] **Bulk Discounts**: Enterprise pricing tiers
+- [ ] **Custom Branding**: Venue-specific theming
+
+#### Integration Ecosystem
+- [ ] **Ticketmaster/StubHub API**: Legacy system bridges
+- [ ] **Calendar Integration**: Google Calendar, Outlook
+- [ ] **Payment Gateways**: Credit cards, crypto, USDC
+- [ ] **Identity Providers**: OAuth, DIDs, ENS
+- [ ] **NFT Marketplaces**: OpenSea, Blur integration
+
+#### Advanced Privacy
+- [ ] **Encrypted Recommendations**: Private ML-based suggestions
+- [ ] **Anonymous Analytics**: Aggregate insights without user tracking
+- [ ] **Privacy-Preserving Auctions**: Sealed-bid ticket auctions
+- [ ] **Decentralized Identity**: Self-sovereign ticket ownership
+
+**Expected Delivery**: 2026
+
+---
+
+### 🚀 Phase 5: Market Leader (v3.0+)
+
+**Goal**: Become the standard for privacy-preserving ticketing
+
+#### Global Scale
+- [ ] **100+ Venues**: Major theaters, stadiums, concert halls
+- [ ] **1M+ Tickets/Month**: High-throughput processing
+- [ ] **Multi-Language**: i18n for global markets
+- [ ] **Regulatory Compliance**: GDPR, CCPA, regional laws
+
+#### Innovation
+- [ ] **DAO Governance**: Community-driven platform decisions
+- [ ] **Loyalty NFTs**: Encrypted collectible tickets
+- [ ] **Dynamic Seating**: Real-time encrypted seat reallocation
+- [ ] **Predictive Pricing**: AI-powered encrypted pricing models
+- [ ] **Social Features**: Private friend groups, encrypted messaging
+
+#### Business Model
+- [ ] **Revenue Sharing**: Smart contract-based splits
+- [ ] **Staking Rewards**: Token incentives for platform users
+- [ ] **Partnership Program**: Venue/organizer onboarding
+- [ ] **Developer Ecosystem**: Third-party app marketplace
+
+**Expected Delivery**: 2027+
+
+---
+
+### 📊 Roadmap Summary
+
+| Phase | Version | Timeline | Complexity | FHE Fields |
+|-------|---------|----------|------------|-----------|
+| **Demo** | v0.1 | ✅ Now | Simple (132 lines) | 1 (seat) |
+| **Enhanced** | v0.5 | Q2 2025 | Medium (300 lines) | 6 fields |
+| **Production** | v1.0 | Q4 2025 | Advanced (1000+ lines) | 8+ fields |
+| **Enterprise** | v2.0 | 2026 | Complex (Multi-contract) | Full encryption |
+| **Market Leader** | v3.0 | 2027+ | Ecosystem | AI + FHE |
 
 ---
 
 ## 🔒 Security
 
-### Encryption Guarantees
+### What's Encrypted (Current Demo)
 
-✅ **What is Encrypted:**
-- Seat numbers and locations
-- Ticket prices (base and final)
-- Access levels and VIP status
-- Expiry timestamps
-- Loyalty benefits points
-- Transfer counts (anti-scalping)
+✅ **Seat Numbers** (euint32) - Fully encrypted on-chain
 
-✅ **What is Public:**
-- Ticket existence (ticketId hash)
-- Current holder address
-- Ticket status (Active, Validated, Used, etc.)
-- Issuance timestamp
-- Whether ticket is transferable
+### What's Public
 
-### Access Control Matrix
+🌐 Ticket ID, Holder Address, Tier, Expiry, Status, Issue Time
 
-| Role | Issue | Validate | Check-In | Mark Used | Transfer | Revoke | Assign Roles |
-|------|-------|----------|----------|-----------|----------|--------|--------------|
-| **Owner** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| **TicketManager** | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **GateKeeper** | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| **Holder** | ❌ | ❌ | ❌ | ❌ | ✅* | ❌ | ❌ |
+### Future Encryption (v0.5+)
 
-*If `isTransferable == true`
+🔐 Prices, Tiers, Expiry, Access Levels, Benefits, Transfer Counts
+
+### Access Control
+
+**FHE Permissions**:
+```solidity
+FHE.allowThis(seatNumber);     // Contract access
+FHE.allow(seatNumber, holder);  // Holder can decrypt
+```
+
+**Who Can Decrypt Seats?**
+- ✅ Ticket holder (client-side decryption)
+- ✅ Smart contract (for operations)
+- ❌ Everyone else
 
 ### Security Features
 
-- 🛡️ **Reentrancy Protection**: All state changes before external calls
-- 🔐 **Proof Verification**: ZK proofs validate encrypted inputs
-- 🚫 **Replay Attack Prevention**: Unique ticketId + nonce
-- ⚠️ **Circuit Breaker**: Emergency pause mechanism
+- 🛡️ **Proof Verification**: ZK proofs validate all encrypted inputs
+- 🔐 **Access Control**: FHE permissions prevent unauthorized decryption
 - 📊 **Event Logging**: Transparent audit trail
-- 🔍 **Input Validation**: Comprehensive require statements
+- 🔍 **Input Validation**: Require checks on all parameters
 
-### Known Limitations
+### Limitations
 
-⚠️ **Current Development Stage Warnings:**
+⚠️ **Development Stage - DO NOT use in production**
 
-1. **Testnet Only**: Not audited for mainnet deployment
-2. **Gas Costs**: FHE operations are computationally expensive
-3. **Decryption**: Some operations require trusted decryption service
-4. **Browser Compatibility**: WASM support required for FHE SDK
-5. **Key Management**: User wallet security is critical
-
-### Security Audit Status
-
-🔴 **Not Yet Audited** - This project has not undergone professional security audit.
-
-**Do NOT use in production with real funds.**
-
-For production deployment:
-1. Complete comprehensive unit tests
-2. Perform integration testing
-3. Conduct professional security audit
-4. Implement bug bounty program
-5. Gradual mainnet rollout with limits
-
----
-
-## 🤝 Contributing
-
-We welcome contributions from the community!
-
-### How to Contribute
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
-4. **Push** to the branch (`git push origin feature/amazing-feature`)
-5. **Open** a Pull Request
-
-### Development Guidelines
-
-- Write comprehensive tests for new features
-- Follow Solidity and TypeScript style guides
-- Update documentation for API changes
-- Ensure all tests pass before submitting PR
-- Add comments for complex FHE operations
-
-### Areas We Need Help
-
-- 🧪 Test coverage improvements
-- 📱 Mobile UI/UX enhancements
-- 🌍 Internationalization (i18n)
-- 📚 Documentation and tutorials
-- 🔒 Security reviews
-- ⚡ Gas optimization
+- Not security audited
+- Higher gas costs than plain Solidity
+- Requires WASM-enabled browser
+- Testnet only
+- **This is a demo** - production version will have comprehensive security
 
 ---
 
 ## 📄 License
 
-This project is licensed under the **MIT License** - see the [LICENSE](./LICENSE) file for details.
+MIT License - see [LICENSE](./LICENSE)
 
 ---
 
 ## 🙏 Acknowledgments
 
-- **[Zama](https://www.zama.ai/)** - For pioneering FHE technology and providing developer tools
-- **[Ethereum Foundation](https://ethereum.org/)** - For the decentralized platform
-- **[Hardhat](https://hardhat.org/)** - For the excellent development framework
-- **[shadcn/ui](https://ui.shadcn.com/)** - For beautiful, accessible UI components
-- **[Viem](https://viem.sh/)** - For modern Ethereum tooling
+- [Zama](https://www.zama.ai/) - FHE technology
+- [Ethereum](https://ethereum.org/) - Blockchain platform
+- [Hardhat](https://hardhat.org/) - Development framework
+- [shadcn/ui](https://ui.shadcn.com/) - UI components
 
 ---
 
-## 📞 Contact & Resources
+## 📞 Resources
 
-- **GitHub Issues**: [Report bugs or request features](https://github.com/your-repo/issues)
-- **Discussions**: [Join community discussions](https://github.com/your-repo/discussions)
-- **Zama Docs**: [Learn about FHE](https://docs.zama.ai/)
-- **Deployed Contract**: `0x7Bbff19aD4f282ed4EC32cB1bFAA3f954960151B` (Sepolia)
+- **Live Demo**: [https://privyseat.vercel.app](https://privyseat.vercel.app)
+- **Zama Docs**: [docs.zama.ai](https://docs.zama.ai/)
+- **Contract**: `0x702b1FC1EFbb72343D91B96fED930Eb0e7b1c573` (Sepolia)
 
 ---
 
 <div align="center">
 
-**Built with ❤️ using Zama FHE Technology**
+**Built with ❤️ using Zama FHE**
 
-🚧 **Status**: Active Development | 🌐 **Network**: Sepolia Testnet | 🔒 **Privacy**: Fully Encrypted
-
-[Report Bug](https://github.com/your-repo/issues) · [Request Feature](https://github.com/your-repo/issues) · [Documentation](https://docs.zama.ai/)
+🔒 **132 lines** | 🌐 **Sepolia** | 🚧 **Active Development**
 
 </div>

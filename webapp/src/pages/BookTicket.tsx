@@ -286,12 +286,14 @@ const BookTicket = () => {
                       value={expiryDate}
                       onChange={(e) => setExpiryDate(e.target.value)}
                       min={format(new Date(), 'yyyy-MM-dd')}
+                      lang="en-US"
                       required
                     />
                     <Input
                       type="time"
                       value={expiryTime}
                       onChange={(e) => setExpiryTime(e.target.value)}
+                      lang="en-US"
                       required
                     />
                   </div>

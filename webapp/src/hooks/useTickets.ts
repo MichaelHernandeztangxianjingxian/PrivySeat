@@ -1,8 +1,8 @@
 import { useReadContract, useWriteContract, useAccount, useWaitForTransactionReceipt } from 'wagmi';
 import { CONTRACT_ADDRESS, CONTRACT_ABI } from '@/config/contract';
-import { encryptTicketData } from '@/utils/fhe';
+import { encryptSeatNumber } from '@/utils/fhe';
 import { useToast } from '@/components/ui/use-toast';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export interface TicketData {
   seatNumber: number;
@@ -33,9 +33,14 @@ export function useTickets() {
   const { data: holderTickets, isLoading: isLoadingTickets, refetch: refetchTickets } = useReadContract({
     address: CONTRACT_ADDRESS,
     abi: CONTRACT_ABI,
-    functionName: 'getHolderTickets',
+    functionName: 'getUserTickets',
     args: address ? [address] : undefined,
   });
+
+  console.log("=== User Tickets Data ===");
+  console.log("Address:", address);
+  console.log("Tickets:", holderTickets);
+  console.log("Loading:", isLoadingTickets);
 
   // Get ticket info
   const getTicketInfo = (ticketId: string) => {
@@ -130,43 +135,54 @@ export function useTickets() {
     try {
       setIsEncrypting(true);
 
-      // Encrypt ticket data using FHE
-      const encrypted = await encryptTicketData(
+      console.log("=== Issue Ticket Debug ===");
+      console.log("Ticket ID:", ticketId);
+      console.log("Holder:", holder);
+      console.log("Sender (msg.sender):", address);
+      console.log("Ticket Data:", ticketData);
+
+      // Encrypt only seat number for privacy
+      const encryptedSeat = await encryptSeatNumber(
         ticketData.seatNumber,
-        ticketData.tier,
-        ticketData.accessLevel,
-        ticketData.basePrice,
-        ticketData.expiry,
-        ticketData.benefits,
         CONTRACT_ADDRESS,
         address
       );
 
       setIsEncrypting(false);
 
-      // Call contract with encrypted data
-      await issueTicketWrite({
+      console.log("Encrypted Seat Handle:", encryptedSeat.handle);
+      console.log("Seat Proof:", encryptedSeat.proof);
+
+      // Call contract - NEW SIMPLE CONTRACT
+      // issueTicket(bytes32 ticketId, address holder, externalEuint32 encryptedSeat, bytes seatProof, uint8 tier, uint64 expiry)
+      console.log("=== Calling Contract ===");
+      console.log("Contract Address:", CONTRACT_ADDRESS);
+      console.log("Function:", "issueTicket");
+      console.log("Args:", [
+        ticketId,
+        holder,
+        encryptedSeat.handle,
+        encryptedSeat.proof.substring(0, 100) + "...",
+        ticketData.tier,
+        ticketData.expiry.toString(),
+      ]);
+
+      const result = await issueTicketWrite({
         address: CONTRACT_ADDRESS,
         abi: CONTRACT_ABI,
         functionName: 'issueTicket',
         args: [
           ticketId as `0x${string}`,
           holder as `0x${string}`,
-          encrypted.handles.seat as `0x${string}`,
-          encrypted.inputProof as `0x${string}`,
-          encrypted.handles.tier as `0x${string}`,
-          encrypted.inputProof as `0x${string}`,
-          encrypted.handles.access as `0x${string}`,
-          encrypted.inputProof as `0x${string}`,
-          encrypted.handles.basePrice as `0x${string}`,
-          encrypted.inputProof as `0x${string}`,
-          encrypted.handles.expiry as `0x${string}`,
-          encrypted.inputProof as `0x${string}`,
-          encrypted.handles.benefits as `0x${string}`,
-          encrypted.inputProof as `0x${string}`,
-          isTransferable,
+          encryptedSeat.handle as `0x${string}`,
+          encryptedSeat.proof as `0x${string}`,
+          ticketData.tier,
+          ticketData.expiry,
         ],
       });
+
+      console.log("=== Transaction Submitted ===");
+      console.log("Result:", result);
 
       toast({
         title: "Ticket Issued",

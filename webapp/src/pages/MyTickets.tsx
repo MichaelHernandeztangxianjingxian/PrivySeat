@@ -14,7 +14,8 @@ import {
   Loader2,
   Filter,
   User,
-  Activity
+  Activity,
+  Star
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -87,10 +88,13 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
     return null;
   }
 
-  const [holder, status, issuedAt, validatedAt, checkedInAt, usedAt, isActive, isTransferable] = ticketInfo;
-  const currentStatus = Number(status) as TicketStatus;
+  console.log("Ticket Info:", ticketInfo);
+
+  // New contract returns: holder, tier, expiry, isActive, issuedAt
+  const [holder, tier, expiry, isActive, issuedAt] = ticketInfo;
   const isActiveTicket = Boolean(isActive);
-  const canTransfer = Boolean(isTransferable);
+  const canTransfer = isActiveTicket; // All active tickets are transferable
+  const currentStatus = isActiveTicket ? TicketStatus.Active : TicketStatus.Revoked;
 
   const formatTimestamp = (timestamp: bigint) => {
     if (!timestamp || timestamp === 0n) return 'N/A';
@@ -133,36 +137,25 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
       <Separator />
 
       <CardContent className="pt-4">
-        {/* Status Timeline */}
+        {/* Ticket Info */}
         <div className="space-y-3 mb-4">
           <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Status Timeline
+            Ticket Details
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            {validatedAt && validatedAt !== 0n && (
-              <div className="flex items-center gap-1">
-                <CheckCircle className="h-3 w-3 text-blue-500" />
-                <span className="text-muted-foreground">
-                  Validated: {format(new Date(Number(validatedAt) * 1000), 'MMM dd')}
-                </span>
-              </div>
-            )}
+            <div className="flex items-center gap-1">
+              <Star className="h-3 w-3 text-yellow-500" />
+              <span className="text-muted-foreground">
+                Tier: {tier}
+              </span>
+            </div>
 
-            {checkedInAt && checkedInAt !== 0n && (
+            {expiry && expiry !== 0n && (
               <div className="flex items-center gap-1">
-                <Activity className="h-3 w-3 text-indigo-500" />
+                <Calendar className="h-3 w-3 text-blue-500" />
                 <span className="text-muted-foreground">
-                  Checked In: {format(new Date(Number(checkedInAt) * 1000), 'MMM dd')}
-                </span>
-              </div>
-            )}
-
-            {usedAt && usedAt !== 0n && (
-              <div className="flex items-center gap-1">
-                <CheckCircle className="h-3 w-3 text-gray-500" />
-                <span className="text-muted-foreground">
-                  Used: {format(new Date(Number(usedAt) * 1000), 'MMM dd')}
+                  Expires: {format(new Date(Number(expiry) * 1000), 'MMM dd, yyyy')}
                 </span>
               </div>
             )}

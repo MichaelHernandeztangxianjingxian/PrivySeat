@@ -1,10 +1,8 @@
 /**
- * ✅ FHE SDK Integration for Cland estineTicket-Gate
- * - Loaded via UMD script in index.html
- * - Creates global window.relayerSDK object
- * - Bundle exports functions from window.relayerSDK
+ * ✅ FHE SDK Integration - LAZY LOADED for performance
+ * - SDK is imported dynamically only when needed
+ * - This prevents slow page loads
  */
-import { createInstance, initSDK, SepoliaConfig } from '@zama-fhe/relayer-sdk/bundle';
 import { getAddress, hexlify } from 'ethers';
 
 let fheInstance: any = null;
@@ -12,14 +10,31 @@ let initPromise: Promise<any> | null = null;
 
 /**
  * Initialize FHE SDK instance with Promise caching
+ * Uses dynamic import to avoid loading WASM on page load
  */
 export async function initializeFHE(): Promise<any> {
-  if (fheInstance) return fheInstance;
-  if (initPromise) return initPromise;
+  if (fheInstance) {
+    console.log("FHE already initialized, returning cached instance");
+    return fheInstance;
+  }
+  if (initPromise) {
+    console.log("FHE initialization in progress, waiting...");
+    return initPromise;
+  }
 
+  console.log("Starting FHE SDK initialization (dynamic import)...");
   initPromise = (async () => {
+    // Dynamic import - only load when needed!
+    console.log("Importing FHE SDK...");
+    const { createInstance, initSDK, SepoliaConfig } = await import('@zama-fhe/relayer-sdk/bundle');
+
+    console.log("Initializing FHE SDK...");
     await initSDK();
+
+    console.log("Creating FHE instance...");
     fheInstance = await createInstance(SepoliaConfig);
+
+    console.log("FHE initialized successfully!");
     return fheInstance;
   })();
 
@@ -27,54 +42,44 @@ export async function initializeFHE(): Promise<any> {
 }
 
 /**
- * Encrypt ticket booking data (all fields with shared proof)
+ * Encrypt seat number only (simplified for performance)
+ * Uses cached FHE instance for speed
  */
-export async function encryptTicketData(
+export async function encryptSeatNumber(
   seatNumber: number,
-  tier: number,
-  accessLevel: number,
-  basePrice: bigint,
-  expiry: bigint,
-  benefits: number,
   contractAddress: string,
   userAddress: string
 ): Promise<{
-  handles: {
-    seat: string;
-    tier: string;
-    access: string;
-    basePrice: string;
-    expiry: string;
-    benefits: string;
-  };
-  inputProof: string;
+  handle: string;
+  proof: string;
 }> {
+  console.log("=== Starting Encryption ===");
+  console.log("Seat Number:", seatNumber);
+  console.log("Contract:", contractAddress);
+  console.log("User:", userAddress);
+
+  // Use cached FHE instance for better performance
   const fhe = await initializeFHE();
+
+  console.log("Creating encrypted input...");
   const input = await fhe.createEncryptedInput(
     getAddress(contractAddress),
     getAddress(userAddress)
   );
 
-  // Add in contract parameter order
-  input.add32(seatNumber);    // handles[0]
-  input.add8(tier);           // handles[1]
-  input.add8(accessLevel);    // handles[2]
-  input.add64(basePrice);     // handles[3]
-  input.add64(expiry);        // handles[4]
-  input.add16(benefits);      // handles[5]
+  input.add32(seatNumber);
 
+  console.log("Encrypting...");
   const { handles, inputProof } = await input.encrypt();
 
+  const proofHex = hexlify(inputProof);
+  console.log("=== Encryption Complete ===");
+  console.log("Handle:", hexlify(handles[0]));
+  console.log("Proof (first 100):", proofHex.substring(0, 100));
+
   return {
-    handles: {
-      seat: hexlify(handles[0]),
-      tier: hexlify(handles[1]),
-      access: hexlify(handles[2]),
-      basePrice: hexlify(handles[3]),
-      expiry: hexlify(handles[4]),
-      benefits: hexlify(handles[5]),
-    },
-    inputProof: hexlify(inputProof),
+    handle: hexlify(handles[0]),
+    proof: proofHex,
   };
 }
 

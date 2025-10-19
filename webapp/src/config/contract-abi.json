@@ -1,136 +1,5 @@
 [
   {
-    "inputs": [],
-    "stateMutability": "nonpayable",
-    "type": "constructor"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "by",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "ContractPaused",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "by",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "ContractUnpaused",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": false,
-        "internalType": "string",
-        "name": "module",
-        "type": "string"
-      },
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "enabled",
-        "type": "bool"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "ModuleToggled",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "string",
-        "name": "role",
-        "type": "string"
-      }
-    ],
-    "name": "RoleGranted",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "string",
-        "name": "role",
-        "type": "string"
-      }
-    ],
-    "name": "RoleRevoked",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "gateKeeper",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "TicketCheckedIn",
-    "type": "event"
-  },
-  {
     "anonymous": false,
     "inputs": [
       {
@@ -166,473 +35,31 @@
       },
       {
         "indexed": false,
-        "internalType": "enum TicketTypes.TicketStatus",
-        "name": "oldStatus",
-        "type": "uint8"
-      },
-      {
-        "indexed": false,
-        "internalType": "enum TicketTypes.TicketStatus",
-        "name": "newStatus",
-        "type": "uint8"
-      },
-      {
-        "indexed": false,
         "internalType": "uint256",
         "name": "timestamp",
         "type": "uint256"
       }
     ],
-    "name": "TicketStatusChanged",
+    "name": "TicketRevoked",
     "type": "event"
   },
   {
-    "anonymous": false,
     "inputs": [
       {
-        "indexed": true,
         "internalType": "bytes32",
         "name": "ticketId",
         "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
       }
     ],
-    "name": "TicketTransferred",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "TicketUsed",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "validator",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "TicketValidated",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "transferNumber",
-        "type": "uint256"
-      }
-    ],
-    "name": "TransferCompleted",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "indexed": false,
-        "internalType": "string",
-        "name": "reason",
-        "type": "string"
-      }
-    ],
-    "name": "TransferFailed",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "TransferInitiated",
-    "type": "event"
-  },
-  {
-    "stateMutability": "payable",
-    "type": "fallback"
-  },
-  {
-    "inputs": [],
-    "name": "DESCRIPTION",
+    "name": "getSeatNumber",
     "outputs": [
       {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "NAME",
-    "outputs": [
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "VERSION",
-    "outputs": [
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "activeTicketsCipher",
-    "outputs": [
-      {
-        "internalType": "euint64",
+        "internalType": "euint32",
         "name": "",
         "type": "bytes32"
       }
     ],
     "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32[]",
-        "name": "ticketIds",
-        "type": "bytes32[]"
-      },
-      {
-        "internalType": "address",
-        "name": "newHolder",
-        "type": "address"
-      }
-    ],
-    "name": "batchTransferTickets",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32[]",
-        "name": "ticketIds",
-        "type": "bytes32[]"
-      }
-    ],
-    "name": "batchValidateTickets",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "canEnterEvent",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "canTransferTicket",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "canTransfer",
-        "type": "bool"
-      },
-      {
-        "internalType": "string",
-        "name": "reason",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "checkIn",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "gateKeepers",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "getContractStatus",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "isPaused",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool[3]",
-        "name": "modules",
-        "type": "bool[3]"
-      },
-      {
-        "internalType": "uint256[4]",
-        "name": "statistics",
-        "type": "uint256[4]"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "getDetailedStatistics",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "totalIssued",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "currentlyActive",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "totalValidated",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "totalUsed",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "totalTransferred",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "avgTransfersPerTicket",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "getEventStats",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "totalTickets",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "validated",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "used",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "holder",
-        "type": "address"
-      }
-    ],
-    "name": "getHolderTickets",
-    "outputs": [
-      {
-        "internalType": "bytes32[]",
-        "name": "",
-        "type": "bytes32[]"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "getModuleInfo",
-    "outputs": [
-      {
-        "internalType": "string",
-        "name": "version",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "name",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "description",
-        "type": "string"
-      },
-      {
-        "internalType": "string[5]",
-        "name": "moduleList",
-        "type": "string[5]"
-      }
-    ],
-    "stateMutability": "pure",
     "type": "function"
   },
   {
@@ -651,29 +78,14 @@
         "type": "address"
       },
       {
-        "internalType": "enum TicketTypes.TicketStatus",
-        "name": "status",
+        "internalType": "uint8",
+        "name": "tier",
         "type": "uint8"
       },
       {
-        "internalType": "uint256",
-        "name": "issuedAt",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "validatedAt",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "checkedInAt",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "usedAt",
-        "type": "uint256"
+        "internalType": "uint64",
+        "name": "expiry",
+        "type": "uint64"
       },
       {
         "internalType": "bool",
@@ -681,27 +93,8 @@
         "type": "bool"
       },
       {
-        "internalType": "bool",
-        "name": "isTransferable",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "getTicketTransferCount",
-    "outputs": [
-      {
         "internalType": "uint256",
-        "name": "",
+        "name": "issuedAt",
         "type": "uint256"
       }
     ],
@@ -712,229 +105,16 @@
     "inputs": [
       {
         "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "to",
+        "name": "user",
         "type": "address"
       }
     ],
-    "name": "getTransferCount",
+    "name": "getUserTickets",
     "outputs": [
       {
-        "internalType": "uint256",
+        "internalType": "bytes32[]",
         "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "getTransferHistory",
-    "outputs": [
-      {
-        "components": [
-          {
-            "internalType": "bytes32",
-            "name": "ticketId",
-            "type": "bytes32"
-          },
-          {
-            "internalType": "address",
-            "name": "from",
-            "type": "address"
-          },
-          {
-            "internalType": "address",
-            "name": "to",
-            "type": "address"
-          },
-          {
-            "internalType": "uint256",
-            "name": "timestamp",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "transferNumber",
-            "type": "uint256"
-          }
-        ],
-        "internalType": "struct TicketTransfer.TransferRecord[]",
-        "name": "",
-        "type": "tuple[]"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "getValidationStatus",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "validated",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "checkedIn",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "used",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "grantGateKeeper",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "grantTicketManager",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "name": "holderTickets",
-    "outputs": [
-      {
-        "internalType": "bytes32",
-        "name": "",
-        "type": "bytes32"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "isAuthorized",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "isFullyOperational",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "isGateKeeper",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "isTicketManager",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "issuanceEnabled",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
+        "type": "bytes32[]"
       }
     ],
     "stateMutability": "view",
@@ -963,164 +143,19 @@
         "type": "bytes"
       },
       {
-        "internalType": "externalEuint8",
-        "name": "encryptedTier",
-        "type": "bytes32"
+        "internalType": "uint8",
+        "name": "tier",
+        "type": "uint8"
       },
       {
-        "internalType": "bytes",
-        "name": "tierProof",
-        "type": "bytes"
-      },
-      {
-        "internalType": "externalEuint8",
-        "name": "encryptedAccess",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "bytes",
-        "name": "accessProof",
-        "type": "bytes"
-      },
-      {
-        "internalType": "externalEuint64",
-        "name": "encryptedBasePrice",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "bytes",
-        "name": "priceProof",
-        "type": "bytes"
-      },
-      {
-        "internalType": "externalEuint64",
-        "name": "encryptedExpiry",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "bytes",
-        "name": "expiryProof",
-        "type": "bytes"
-      },
-      {
-        "internalType": "externalEuint16",
-        "name": "encryptedBenefits",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "bytes",
-        "name": "benefitsProof",
-        "type": "bytes"
-      },
-      {
-        "internalType": "bool",
-        "name": "isTransferable",
-        "type": "bool"
+        "internalType": "uint64",
+        "name": "expiry",
+        "type": "uint64"
       }
     ],
     "name": "issueTicket",
-    "outputs": [
-      {
-        "internalType": "bytes32",
-        "name": "",
-        "type": "bytes32"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "markAsUsed",
     "outputs": [],
     "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "owner",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "pause",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "paused",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "policy",
-    "outputs": [
-      {
-        "internalType": "uint32",
-        "name": "minSeatNumber",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint8",
-        "name": "minAccessLevel",
-        "type": "uint8"
-      },
-      {
-        "internalType": "uint64",
-        "name": "minValidityPeriod",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint64",
-        "name": "expiryBuffer",
-        "type": "uint64"
-      },
-      {
-        "internalType": "uint32",
-        "name": "basePricePerTier",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint32",
-        "name": "demandMultiplierBps",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint32",
-        "name": "royaltyRateBps",
-        "type": "uint32"
-      },
-      {
-        "internalType": "uint8",
-        "name": "maxTransfers",
-        "type": "uint8"
-      }
-    ],
-    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -1142,145 +177,11 @@
         "internalType": "bytes32",
         "name": "ticketId",
         "type": "bytes32"
-      },
-      {
-        "internalType": "address",
-        "name": "requestedHolder",
-        "type": "address"
-      }
-    ],
-    "name": "requestTransfer",
-    "outputs": [],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "revokeGateKeeper",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
       }
     ],
     "name": "revokeTicket",
     "outputs": [],
     "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "revokeTicketManager",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bool",
-        "name": "enabled",
-        "type": "bool"
-      }
-    ],
-    "name": "setIssuanceEnabled",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bool",
-        "name": "enabled",
-        "type": "bool"
-      }
-    ],
-    "name": "setTransfersEnabled",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bool",
-        "name": "enabled",
-        "type": "bool"
-      }
-    ],
-    "name": "setValidationEnabled",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "ticketCount",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "ticketExists",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "ticketManagers",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -1304,74 +205,19 @@
         "type": "address"
       },
       {
-        "internalType": "address",
-        "name": "originalIssuer",
-        "type": "address"
-      },
-      {
         "internalType": "euint32",
-        "name": "seatNumberCipher",
+        "name": "seatNumber",
         "type": "bytes32"
       },
       {
-        "internalType": "euint8",
-        "name": "seatTierCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "euint8",
-        "name": "accessLevelCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "euint64",
-        "name": "basePriceCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "euint64",
-        "name": "finalPriceCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "euint64",
-        "name": "expiryTimeCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "euint16",
-        "name": "benefitPointsCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "euint8",
-        "name": "transferCountCipher",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "enum TicketTypes.TicketStatus",
-        "name": "status",
+        "internalType": "uint8",
+        "name": "tier",
         "type": "uint8"
       },
       {
-        "internalType": "uint256",
-        "name": "issuedAt",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "validatedAt",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "checkedInAt",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "usedAt",
-        "type": "uint256"
+        "internalType": "uint64",
+        "name": "expiry",
+        "type": "uint64"
       },
       {
         "internalType": "bool",
@@ -1379,9 +225,9 @@
         "type": "bool"
       },
       {
-        "internalType": "bool",
-        "name": "isTransferable",
-        "type": "bool"
+        "internalType": "uint256",
+        "name": "issuedAt",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -1389,20 +235,7 @@
   },
   {
     "inputs": [],
-    "name": "totalRevenueCipher",
-    "outputs": [
-      {
-        "internalType": "euint128",
-        "name": "",
-        "type": "bytes32"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "totalTransfers",
+    "name": "totalTickets",
     "outputs": [
       {
         "internalType": "uint256",
@@ -1415,256 +248,26 @@
   },
   {
     "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "name": "userTickets",
+    "outputs": [
       {
         "internalType": "bytes32",
         "name": "",
         "type": "bytes32"
-      },
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "name": "transferHistory",
-    "outputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "transferNumber",
-        "type": "uint256"
       }
     ],
     "stateMutability": "view",
     "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "newOwner",
-        "type": "address"
-      }
-    ],
-    "name": "transferOwnership",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "address",
-        "name": "newHolder",
-        "type": "address"
-      }
-    ],
-    "name": "transferTicket",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "transfersEnabled",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "unpause",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "components": [
-          {
-            "internalType": "uint32",
-            "name": "minSeatNumber",
-            "type": "uint32"
-          },
-          {
-            "internalType": "uint8",
-            "name": "minAccessLevel",
-            "type": "uint8"
-          },
-          {
-            "internalType": "uint64",
-            "name": "minValidityPeriod",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint64",
-            "name": "expiryBuffer",
-            "type": "uint64"
-          },
-          {
-            "internalType": "uint32",
-            "name": "basePricePerTier",
-            "type": "uint32"
-          },
-          {
-            "internalType": "uint32",
-            "name": "demandMultiplierBps",
-            "type": "uint32"
-          },
-          {
-            "internalType": "uint32",
-            "name": "royaltyRateBps",
-            "type": "uint32"
-          },
-          {
-            "internalType": "uint8",
-            "name": "maxTransfers",
-            "type": "uint8"
-          }
-        ],
-        "internalType": "struct TicketTypes.EventPolicy",
-        "name": "newPolicy",
-        "type": "tuple"
-      }
-    ],
-    "name": "updatePolicy",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "usedCount",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "userTransferCount",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "validateTicket",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "validatedCount",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "validationEnabled",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bytes32",
-        "name": "ticketId",
-        "type": "bytes32"
-      }
-    ],
-    "name": "verifyTicket",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "isValid",
-        "type": "bool"
-      },
-      {
-        "internalType": "string",
-        "name": "reason",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "stateMutability": "payable",
-    "type": "receive"
   }
 ]

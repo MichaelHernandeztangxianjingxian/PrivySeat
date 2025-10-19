@@ -1,4 +1,5 @@
-import { Shield } from 'lucide-react';
+import { Shield, Github } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const Footer = () => {
   return (
@@ -8,18 +9,26 @@ const Footer = () => {
           <div className="flex items-center gap-2">
             <Shield className="w-6 h-6 text-primary" />
             <span className="text-xl font-bold bg-gradient-primary bg-clip-text text-transparent">
-              PrivyTicket
+              PrivySeat
             </span>
           </div>
-          
+
           <div className="text-center md:text-left text-muted-foreground text-sm">
-            © 2025 PrivyTicket. Built on blockchain for your privacy.
+            © 2025 PrivySeat. Built on blockchain for your privacy.
           </div>
 
           <div className="flex items-center gap-6 text-sm text-muted-foreground">
-            <a href="#" className="hover:text-foreground transition-colors">Privacy Policy</a>
-            <a href="#" className="hover:text-foreground transition-colors">Terms</a>
-            <a href="#" className="hover:text-foreground transition-colors">Docs</a>
+            <a
+              href="https://github.com/MichaelHernandeztangxianjingxian/PrivySeat"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 hover:text-foreground transition-colors"
+            >
+              <Github className="w-5 h-5" />
+              <span>GitHub</span>
+            </a>
+            <Link to="/docs" className="hover:text-foreground transition-colors">Docs</Link>
+            <a href="https://www.zama.ai/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Zama</a>
           </div>
         </div>
       </div>
