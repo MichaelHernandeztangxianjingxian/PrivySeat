@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {SepoliaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {
+    FHE,
+    ebool,
+    euint8,
+    euint16,
+    euint32,
+    euint64,
+    euint128,
+    externalEuint8,
+    externalEuint16,
+    externalEuint32,
+    externalEuint64
+} from "@fhevm/solidity/lib/FHE.sol";
+
+/**
+ * @title ClandestineTicketGate
+ * @notice Privacy-preserving ticket management system with FHE encryption
+ * @dev Features:
+ *      - Encrypted seat numbers and prices
+ *      - Private access levels and benefits
+ *      - Secure ticket transfers
+ *      - Fraud detection
+ */
+contract ClandestineTicketGate is SepoliaConfig {
+
+    // ========== Enums ==========
+
+    enum TicketStatus {
+        Draft,              // 0: Initial state
+        Issued,             // 1: Issued to holder
+        Validated,          // 2: Validated for entry
+        CheckedIn,          // 3: Holder checked in
+        Used,               // 4: Ticket used
+        Transferred,        // 5: Transferred
+        Revoked,            // 6: Revoked
+        Expired             // 7: Expired
+    }
+
+    enum SeatTier {
+        Standard,           // 0
+        Premium,            // 1
+        VIP,                // 2
+        SVIP,               // 3
+        Platinum            // 4
+    }
+
+    // ========== Roles ==========
+
+    address public owner;
+    mapping(address => bool) public ticketManagers;
+    mapping(address => bool) public gateKeepers;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Not owner");
+        _;
+    }
+
+    modifier onlyTicketManager() {
+        require(ticketManagers[msg.sender], "Not ticket manager");
+        _;
+    }
+
+    modifier onlyGateKeeper() {
+        require(gateKeepers[msg.sender], "Not gate keeper");
+        _;
+    }
+
+    // ========== State Variables ==========
+
+    struct Ticket {
+        bytes32 ticketId;
+        address holder;
+        address originalIssuer;
+        euint32 seatNumberCipher;               // Encrypted seat number
+        euint8 seatTierCipher;                  // Encrypted tier (0-4)
+        euint8 accessLevelCipher;               // Encrypted access level
+        euint64 basePriceCipher;                // Encrypted base price
+        euint64 finalPriceCipher;               // Encrypted final price
+        euint64 expiryTimeCipher;               // Encrypted expiry
+        euint16 benefitPointsCipher;            // Encrypted benefits
+        euint8 transferCountCipher;             // Encrypted transfer count
+        TicketStatus status;
+        uint256 issuedAt;
+        uint256 validatedAt;
+        uint256 checkedInAt;
+        uint256 usedAt;
+        bool isActive;
+        bool isTransferable;
+    }
+
+    struct EventPolicy {
+        uint32 minSeatNumber;
+        uint8 minAccessLevel;
+        uint64 minValidityPeriod;
+        uint64 expiryBuffer;
+        uint32 basePricePerTier;
+        uint32 demandMultiplierBps;
+        uint32 royaltyRateBps;
+        uint8 maxTransfers;
+    }
+
+    // Storage
+    mapping(bytes32 => Ticket) public tickets;
+    mapping(address => bytes32[]) public holderTickets;
+
+    EventPolicy public policy;
+    uint256 public ticketCount;
+    uint256 public validatedCount;
+    uint256 public usedCount;
+
+    euint128 public totalRevenueCipher;
+    euint64 public activeTicketsCipher;
+
+    // ========== Events ==========
+
+    event TicketIssued(
+        bytes32 indexed ticketId,
+        address indexed holder,
+        uint256 timestamp
+    );
+
+    event TicketStatusChanged(
+        bytes32 indexed ticketId,
+        TicketStatus oldStatus,
+        TicketStatus newStatus,
+        uint256 timestamp
+    );
+
+    event TicketTransferred(
+        bytes32 indexed ticketId,
+        address indexed from,
+        address indexed to,
+        uint256 timestamp
+    );
+
+    event RoleGranted(address indexed account, string role);
+    event RoleRevoked(address indexed account, string role);
+
+    // ========== Constructor ==========
+
+    constructor() {
+        owner = msg.sender;
+
+        policy = EventPolicy({
+            minSeatNumber: 100,
+            minAccessLevel: 1,
+            minValidityPeriod: 7 days,
+            expiryBuffer: 1 days,
+            basePricePerTier: 10000000, // 0.00001 ether in wei
+            demandMultiplierBps: 150,
+            royaltyRateBps: 500,
+            maxTransfers: 3
+        });
+
+        totalRevenueCipher = FHE.asEuint128(0);
+        activeTicketsCipher = FHE.asEuint64(0);
+
+        FHE.allowThis(totalRevenueCipher);
+        FHE.allowThis(activeTicketsCipher);
+    }
+
+    // ========== Role Management ==========
+
+    function grantTicketManager(address account) external onlyOwner {
+        ticketManagers[account] = true;
+        emit RoleGranted(account, "TicketManager");
+    }
+
+    function revokeTicketManager(address account) external onlyOwner {
+        ticketManagers[account] = false;
+        emit RoleRevoked(account, "TicketManager");
+    }
+
+    function grantGateKeeper(address account) external onlyOwner {
+        gateKeepers[account] = true;
+        emit RoleGranted(account, "GateKeeper");
+    }
+
+    function revokeGateKeeper(address account) external onlyOwner {
+        gateKeepers[account] = false;
+        emit RoleRevoked(account, "GateKeeper");
+    }
+
+    // ========== Core Functions ==========
+
+    /**
+     * @notice Issue new ticket with encrypted details
+     */
+    function issueTicket(
+        bytes32 ticketId,
+        address holder,
+        externalEuint32 encryptedSeat,
+        bytes calldata seatProof,
+        externalEuint8 encryptedTier,
+        bytes calldata tierProof,
+        externalEuint8 encryptedAccess,
+        bytes calldata accessProof,
+        externalEuint64 encryptedBasePrice,
+        bytes calldata priceProof,
+        externalEuint64 encryptedExpiry,
+        bytes calldata expiryProof,
+        externalEuint16 encryptedBenefits,
+        bytes calldata benefitsProof,
+        bool isTransferable
+    ) external onlyTicketManager returns (bytes32) {
+        require(tickets[ticketId].issuedAt == 0, "Ticket exists");
+
+        // Convert external inputs
+        euint32 seat = FHE.fromExternal(encryptedSeat, seatProof);
+        euint8 tier = FHE.fromExternal(encryptedTier, tierProof);
+        euint8 access = FHE.fromExternal(encryptedAccess, accessProof);
+        euint64 basePrice = FHE.fromExternal(encryptedBasePrice, priceProof);
+        euint64 expiry = FHE.fromExternal(encryptedExpiry, expiryProof);
+        euint16 benefits = FHE.fromExternal(encryptedBenefits, benefitsProof);
+
+        // Grant access
+        FHE.allowThis(seat);
+        FHE.allowThis(tier);
+        FHE.allowThis(access);
+        FHE.allowThis(basePrice);
+        FHE.allowThis(expiry);
+        FHE.allowThis(benefits);
+
+        FHE.allow(seat, holder);
+        FHE.allow(tier, holder);
+        FHE.allow(access, holder);
+        FHE.allow(basePrice, holder);
+        FHE.allow(expiry, holder);
+        FHE.allow(benefits, holder);
+
+        // Calculate final price
+        euint64 tierPrice = FHE.mul(
+            FHE.asEuint64(tier),
+            FHE.asEuint64(policy.basePricePerTier)
+        );
+        euint64 demandAdjustment = FHE.div(
+            FHE.mul(tierPrice, FHE.asEuint64(policy.demandMultiplierBps)),
+            uint64(10000)
+        );
+        euint64 finalPrice = FHE.add(basePrice, demandAdjustment);
+
+        FHE.allowThis(finalPrice);
+        FHE.allow(finalPrice, holder);
+
+        // Create ticket
+        Ticket storage ticket = tickets[ticketId];
+        ticket.ticketId = ticketId;
+        ticket.holder = holder;
+        ticket.originalIssuer = msg.sender;
+        ticket.seatNumberCipher = seat;
+        ticket.seatTierCipher = tier;
+        ticket.accessLevelCipher = access;
+        ticket.basePriceCipher = basePrice;
+        ticket.finalPriceCipher = finalPrice;
+        ticket.expiryTimeCipher = expiry;
+        ticket.benefitPointsCipher = benefits;
+        ticket.transferCountCipher = FHE.asEuint8(0);
+        ticket.status = TicketStatus.Issued;
+        ticket.issuedAt = block.timestamp;
+        ticket.isActive = true;
+        ticket.isTransferable = isTransferable;
+
+        FHE.allowThis(ticket.transferCountCipher);
+        FHE.allow(ticket.transferCountCipher, holder);
+
+        holderTickets[holder].push(ticketId);
+
+        // Update stats
+        ticketCount++;
+        activeTicketsCipher = FHE.add(activeTicketsCipher, FHE.asEuint64(1));
+        totalRevenueCipher = FHE.add(totalRevenueCipher, FHE.asEuint128(finalPrice));
+
+        emit TicketIssued(ticketId, holder, block.timestamp);
+        emit TicketStatusChanged(ticketId, TicketStatus.Draft, TicketStatus.Issued, block.timestamp);
+
+        return ticketId;
+    }
+
+    /**
+     * @notice Validate ticket for entry
+     */
+    function validateTicket(bytes32 ticketId) external onlyGateKeeper {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.isActive, "Ticket not active");
+        require(ticket.status == TicketStatus.Issued || ticket.status == TicketStatus.Transferred, "Invalid status");
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Validated;
+        ticket.validatedAt = block.timestamp;
+        validatedCount++;
+
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Validated, block.timestamp);
+    }
+
+    /**
+     * @notice Check in ticket holder
+     */
+    function checkIn(bytes32 ticketId) external onlyGateKeeper {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.status == TicketStatus.Validated, "Not validated");
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.CheckedIn;
+        ticket.checkedInAt = block.timestamp;
+
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.CheckedIn, block.timestamp);
+    }
+
+    /**
+     * @notice Mark ticket as used
+     */
+    function markAsUsed(bytes32 ticketId) external onlyGateKeeper {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.status == TicketStatus.CheckedIn, "Not checked in");
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Used;
+        ticket.usedAt = block.timestamp;
+        ticket.isActive = false;
+
+        usedCount++;
+        activeTicketsCipher = FHE.sub(activeTicketsCipher, FHE.asEuint64(1));
+
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Used, block.timestamp);
+    }
+
+    /**
+     * @notice Transfer ticket to new holder
+     */
+    function transferTicket(bytes32 ticketId, address newHolder) external {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.holder == msg.sender, "Not ticket holder");
+        require(ticket.isTransferable, "Not transferable");
+        require(ticket.isActive, "Ticket not active");
+
+        address oldHolder = ticket.holder;
+        ticket.holder = newHolder;
+        ticket.transferCountCipher = FHE.add(ticket.transferCountCipher, FHE.asEuint8(1));
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Transferred;
+
+        // Grant new holder access
+        FHE.allow(ticket.seatNumberCipher, newHolder);
+        FHE.allow(ticket.seatTierCipher, newHolder);
+        FHE.allow(ticket.accessLevelCipher, newHolder);
+        FHE.allow(ticket.basePriceCipher, newHolder);
+        FHE.allow(ticket.finalPriceCipher, newHolder);
+        FHE.allow(ticket.expiryTimeCipher, newHolder);
+        FHE.allow(ticket.benefitPointsCipher, newHolder);
+        FHE.allow(ticket.transferCountCipher, newHolder);
+
+        holderTickets[newHolder].push(ticketId);
+
+        emit TicketTransferred(ticketId, oldHolder, newHolder, block.timestamp);
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Transferred, block.timestamp);
+    }
+
+    /**
+     * @notice Revoke ticket
+     */
+    function revokeTicket(bytes32 ticketId) external onlyTicketManager {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.isActive, "Ticket not active");
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Revoked;
+        ticket.isActive = false;
+
+        activeTicketsCipher = FHE.sub(activeTicketsCipher, FHE.asEuint64(1));
+
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Revoked, block.timestamp);
+    }
+
+    // ========== View Functions ==========
+
+    function getTicketInfo(bytes32 ticketId) external view returns (
+        address holder,
+        TicketStatus status,
+        uint256 issuedAt,
+        uint256 validatedAt,
+        uint256 checkedInAt,
+        uint256 usedAt,
+        bool isActive,
+        bool isTransferable
+    ) {
+        Ticket storage ticket = tickets[ticketId];
+        return (
+            ticket.holder,
+            ticket.status,
+            ticket.issuedAt,
+            ticket.validatedAt,
+            ticket.checkedInAt,
+            ticket.usedAt,
+            ticket.isActive,
+            ticket.isTransferable
+        );
+    }
+
+    function getHolderTickets(address holder) external view returns (bytes32[] memory) {
+        return holderTickets[holder];
+    }
+
+    function getEventStats() external view returns (
+        uint256 totalTickets,
+        uint256 validated,
+        uint256 used
+    ) {
+        return (ticketCount, validatedCount, usedCount);
+    }
+
+    // ========== Admin Functions ==========
+
+    function updatePolicy(EventPolicy calldata newPolicy) external onlyOwner {
+        require(newPolicy.minSeatNumber > 0, "Invalid seat");
+        policy = newPolicy;
+    }
+}

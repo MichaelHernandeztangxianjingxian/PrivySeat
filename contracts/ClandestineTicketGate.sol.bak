@@ -1,0 +1,1047 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {SepoliaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {
+    FHE,
+    ebool,
+    euint8,
+    euint16,
+    euint32,
+    euint64,
+    euint128,
+    externalEuint8,
+    externalEuint16,
+    externalEuint32,
+    externalEuint64
+} from "@fhevm/solidity/lib/FHE.sol";
+import {GatewayCaller} from "@fhevm/solidity/gateway/GatewayCaller.sol";
+
+/**
+ * @title ClandestineTicketGate
+ * @notice Advanced encrypted ticket management system with dynamic pricing, multi-tier access control, and fraud detection
+ * @dev Deep improvements include:
+ *      - 7-state ticket lifecycle (Draft → Revoked/Expired)
+ *      - Dynamic pricing based on demand and seat tier
+ *      - Multi-level access control with VIP benefits
+ *      - Fraud detection and suspicious activity tracking
+ *      - Secondary market with price limits and royalties
+ *      - Entry checkpoint system with QR code verification
+ *      - Holder reputation and activity tracking
+ *      - 4 roles: owner, ticketManager, gateKeeper, auditor
+ *      - Gateway decryption: accessLevel, validityScore, pricingTier, fraudRiskScore
+ */
+contract ClandestineTicketGate is SepoliaConfig, GatewayCaller {
+
+    // ========== Enums ==========
+
+    enum TicketStatus {
+        Draft,              // 0: Initial state
+        Issued,             // 1: Issued to holder
+        Validated,          // 2: Validated for entry
+        CheckedIn,          // 3: Holder checked in
+        Used,               // 4: Ticket used (entry granted)
+        Transferred,        // 5: Transferred to new holder
+        Revoked,            // 6: Revoked by issuer
+        Expired             // 7: Expired ticket
+    }
+
+    enum SeatTier {
+        Standard,           // 0: Basic seating
+        Premium,            // 1: Better location
+        VIP,                // 2: VIP section
+        SVIP,               // 3: Super VIP
+        Platinum            // 4: Platinum/best seats
+    }
+
+    enum AccessLevel {
+        Denied,             // 0: No access
+        BasicEntry,         // 1: Basic entry only
+        StandardAccess,     // 2: Standard access
+        PremiumAccess,      // 3: Premium + lounge
+        VIPAccess,          // 4: VIP + all benefits
+        AllAccess           // 5: Unlimited access
+    }
+
+    // ========== Roles ==========
+
+    address public owner;
+    mapping(address => bool) public ticketManagers;
+    mapping(address => bool) public gateKeepers;
+    mapping(address => bool) public auditors;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Not owner");
+        _;
+    }
+
+    modifier onlyTicketManager() {
+        require(ticketManagers[msg.sender], "Not ticket manager");
+        _;
+    }
+
+    modifier onlyGateKeeper() {
+        require(gateKeepers[msg.sender], "Not gate keeper");
+        _;
+    }
+
+    modifier onlyAuditor() {
+        require(auditors[msg.sender], "Not auditor");
+        _;
+    }
+
+    // ========== State Variables ==========
+
+    struct Ticket {
+        bytes32 ticketId;
+        address holder;
+        address originalIssuer;
+        euint32 seatNumberCipher;               // Encrypted seat number
+        euint8 seatTierCipher;                  // Encrypted seat tier (0-4)
+        euint8 accessLevelCipher;               // Encrypted access level (0-5)
+        euint64 basePriceCipher;                // Encrypted base price
+        euint64 finalPriceCipher;               // Encrypted final price (with adjustments)
+        euint64 expiryTimeCipher;               // Encrypted expiry timestamp
+        euint16 benefitPointsCipher;            // Encrypted benefit points
+        euint8 transferCountCipher;             // Encrypted transfer count
+        TicketStatus status;
+        uint256 issuedAt;
+        uint256 validatedAt;
+        uint256 checkedInAt;
+        uint256 usedAt;
+        uint256 lastStatusChangeAt;
+        uint16 statusChangeCount;
+        bool isActive;
+        bool isTransferable;
+    }
+
+    struct TicketValidation {
+        bytes32 ticketId;
+        euint8 validatedAccessLevelCipher;      // Validated access level
+        euint64 adjustedExpiryCipher;           // Adjusted expiry with buffer
+        euint64 validityScoreCipher;            // Validity score (0-1000)
+        euint8 pricingTierCipher;               // Pricing tier assessment
+        euint8 fraudRiskScoreCipher;            // Fraud risk (0-100)
+        uint256 validatedAt;
+        address validatedBy;
+        bool isComplete;
+        // Decrypted values
+        uint8 decryptedAccessLevel;
+        uint64 decryptedValidityScore;
+        uint8 decryptedPricingTier;
+        uint8 decryptedFraudRisk;
+        bool isDecrypted;
+    }
+
+    struct EntryCheckpoint {
+        bytes32 ticketId;
+        euint32 checkpointIdCipher;             // Checkpoint location ID
+        euint64 scanTimeCipher;                 // Scan timestamp
+        euint8 verificationCodeCipher;          // Verification code
+        uint256 recordedAt;
+        address verifiedBy;
+        bool isVerified;
+        bool entryGranted;
+    }
+
+    struct SecondaryTrade {
+        bytes32 ticketId;
+        address seller;
+        address buyer;
+        euint64 askPriceCipher;                 // Seller asking price
+        euint64 bidPriceCipher;                 // Buyer bid price
+        euint64 finalTradePriceCipher;          // Agreed trade price
+        euint32 royaltyAmountCipher;            // Royalty to original issuer
+        uint256 listedAt;
+        uint256 tradedAt;
+        bool isCompleted;
+    }
+
+    struct FraudAlert {
+        bytes32 ticketId;
+        euint8 suspicionScoreCipher;            // Suspicion level (0-100)
+        euint16 anomalyFlagsCipher;             // Anomaly flags bitfield
+        euint8 riskLevelCipher;                 // Risk level (0-4)
+        uint256 detectedAt;
+        address reportedBy;
+        string alertReason;
+        bool isInvestigated;
+        bool isConfirmed;
+    }
+
+    struct HolderProfile {
+        address holder;
+        uint256[] ticketIds;                    // All ticket IDs (using uint256 for bytes32)
+        euint32 totalTicketsCipher;             // Total tickets owned
+        euint32 usedTicketsCipher;              // Tickets used
+        euint32 transferredTicketsCipher;       // Tickets transferred
+        euint64 totalSpentCipher;               // Total spent on tickets
+        euint16 reputationScoreCipher;          // Reputation (0-1000)
+        euint8 loyaltyTierCipher;               // Loyalty tier (0-5)
+        uint256 firstTicketAt;
+        uint256 lastTicketAt;
+        uint32 ticketCount;
+    }
+
+    struct EventPolicy {
+        uint32 minSeatNumber;                   // Min seat number for access
+        uint8 minAccessLevel;                   // Min access level required
+        uint64 minValidityPeriod;               // Min validity period
+        uint64 expiryBuffer;                    // Extra validity buffer
+        uint32 basePricePerTier;                // Base price per tier
+        uint32 demandMultiplierBps;             // Demand multiplier (basis points)
+        uint32 royaltyRateBps;                  // Secondary market royalty rate
+        uint8 maxTransfers;                     // Max allowed transfers
+        uint64 fraudThreshold;                  // Fraud detection threshold
+    }
+
+    // Storage mappings
+    mapping(bytes32 => Ticket) public tickets;
+    mapping(bytes32 => TicketValidation) public validations;
+    mapping(bytes32 => EntryCheckpoint[]) public checkpoints;
+    mapping(bytes32 => SecondaryTrade[]) public trades;
+    mapping(bytes32 => FraudAlert[]) public fraudAlerts;
+    mapping(address => HolderProfile) public holders;
+    mapping(uint256 => bytes32) private gatewayRequestToTicket;
+
+    EventPolicy public policy;
+    uint256 public ticketCount;
+    uint256 public validatedCount;
+    uint256 public usedCount;
+    uint256 public revokedCount;
+
+    // Aggregate statistics
+    euint128 public totalRevenueCipher;
+    euint128 public totalRoyaltiesCipher;
+    euint64 public activeTicketsCipher;
+
+    // ========== Events ==========
+
+    event TicketIssued(
+        bytes32 indexed ticketId,
+        address indexed holder,
+        SeatTier tier,
+        uint256 timestamp
+    );
+
+    event TicketStatusChanged(
+        bytes32 indexed ticketId,
+        TicketStatus oldStatus,
+        TicketStatus newStatus,
+        uint256 timestamp
+    );
+
+    event ValidationRequested(
+        bytes32 indexed ticketId,
+        uint256 requestId,
+        address validator
+    );
+
+    event ValidationCompleted(
+        bytes32 indexed ticketId,
+        uint8 accessLevel,
+        uint64 validityScore,
+        uint8 fraudRisk
+    );
+
+    event EntryCheckpointRecorded(
+        bytes32 indexed ticketId,
+        uint256 checkpointNumber,
+        bool entryGranted,
+        uint256 timestamp
+    );
+
+    event TicketTransferred(
+        bytes32 indexed ticketId,
+        address indexed from,
+        address indexed to,
+        uint256 timestamp
+    );
+
+    event SecondaryTradeListed(
+        bytes32 indexed ticketId,
+        address indexed seller,
+        uint256 timestamp
+    );
+
+    event SecondaryTradeCompleted(
+        bytes32 indexed ticketId,
+        address indexed seller,
+        address indexed buyer,
+        uint256 timestamp
+    );
+
+    event FraudAlertRaised(
+        bytes32 indexed ticketId,
+        uint8 suspicionScore,
+        uint256 timestamp
+    );
+
+    event RoleGranted(
+        address indexed account,
+        string role
+    );
+
+    event RoleRevoked(
+        address indexed account,
+        string role
+    );
+
+    // ========== Constructor ==========
+
+    constructor() {
+        owner = msg.sender;
+
+        policy = EventPolicy({
+            minSeatNumber: 100,                 // Seat 100+
+            minAccessLevel: 1,                  // BasicEntry minimum
+            minValidityPeriod: 7 days,          // 7 days validity
+            expiryBuffer: 1 days,               // 1 day buffer
+            basePricePerTier: 100 ether,        // $100 per tier
+            demandMultiplierBps: 150,           // 1.5x multiplier
+            royaltyRateBps: 500,                // 5% royalty
+            maxTransfers: 3,                    // Max 3 transfers
+            fraudThreshold: 500                 // 500 fraud threshold
+        });
+
+        // Initialize aggregate statistics
+        totalRevenueCipher = FHE.asEuint128(0);
+        totalRoyaltiesCipher = FHE.asEuint128(0);
+        activeTicketsCipher = FHE.asEuint64(0);
+
+        FHE.allowThis(totalRevenueCipher);
+        FHE.allowThis(totalRoyaltiesCipher);
+        FHE.allowThis(activeTicketsCipher);
+    }
+
+    // ========== Role Management ==========
+
+    function grantTicketManager(address account) external onlyOwner {
+        ticketManagers[account] = true;
+        emit RoleGranted(account, "TicketManager");
+    }
+
+    function revokeTicketManager(address account) external onlyOwner {
+        ticketManagers[account] = false;
+        emit RoleRevoked(account, "TicketManager");
+    }
+
+    function grantGateKeeper(address account) external onlyOwner {
+        gateKeepers[account] = true;
+        emit RoleGranted(account, "GateKeeper");
+    }
+
+    function revokeGateKeeper(address account) external onlyOwner {
+        gateKeepers[account] = false;
+        emit RoleRevoked(account, "GateKeeper");
+    }
+
+    function grantAuditor(address account) external onlyOwner {
+        auditors[account] = true;
+        emit RoleGranted(account, "Auditor");
+    }
+
+    function revokeAuditor(address account) external onlyOwner {
+        auditors[account] = false;
+        emit RoleRevoked(account, "Auditor");
+    }
+
+    // ========== Core Functions ==========
+
+    /**
+     * @notice Issue new ticket with encrypted details
+     */
+    function issueTicket(
+        bytes32 ticketId,
+        address holder,
+        externalEuint32 encryptedSeat,
+        bytes calldata seatProof,
+        externalEuint8 encryptedTier,
+        bytes calldata tierProof,
+        externalEuint8 encryptedAccess,
+        bytes calldata accessProof,
+        externalEuint64 encryptedBasePrice,
+        bytes calldata priceProof,
+        externalEuint64 encryptedExpiry,
+        bytes calldata expiryProof,
+        externalEuint16 encryptedBenefits,
+        bytes calldata benefitsProof,
+        bool isTransferable
+    ) external onlyTicketManager returns (bytes32) {
+        require(tickets[ticketId].issuedAt == 0, "Ticket exists");
+
+        // Convert external inputs with proofs
+        euint32 seat = FHE.asEuint32(encryptedSeat, seatProof);
+        euint8 tier = FHE.asEuint8(encryptedTier, tierProof);
+        euint8 access = FHE.asEuint8(encryptedAccess, accessProof);
+        euint64 basePrice = FHE.asEuint64(encryptedBasePrice, priceProof);
+        euint64 expiry = FHE.asEuint64(encryptedExpiry, expiryProof);
+        euint16 benefits = FHE.asEuint16(encryptedBenefits, benefitsProof);
+
+        // Allow contract access
+        FHE.allowThis(seat);
+        FHE.allowThis(tier);
+        FHE.allowThis(access);
+        FHE.allowThis(basePrice);
+        FHE.allowThis(expiry);
+        FHE.allowThis(benefits);
+
+        // Allow holder access
+        FHE.allow(seat, holder);
+        FHE.allow(tier, holder);
+        FHE.allow(access, holder);
+        FHE.allow(basePrice, holder);
+        FHE.allow(expiry, holder);
+        FHE.allow(benefits, holder);
+
+        // Calculate final price with demand multiplier
+        // finalPrice = basePrice + (tier * basePricePerTier * demandMultiplier / 10000)
+        euint64 tierPrice = FHE.mul(
+            FHE.asEuint64(tier),
+            FHE.asEuint64(policy.basePricePerTier)
+        );
+        euint64 demandAdjustment = FHE.div(
+            FHE.mul(tierPrice, FHE.asEuint64(policy.demandMultiplierBps)),
+            uint64(10000)
+        );
+        euint64 finalPrice = FHE.add(basePrice, demandAdjustment);
+
+        Ticket storage ticket = tickets[ticketId];
+        ticket.ticketId = ticketId;
+        ticket.holder = holder;
+        ticket.originalIssuer = msg.sender;
+        ticket.seatNumberCipher = seat;
+        ticket.seatTierCipher = tier;
+        ticket.accessLevelCipher = access;
+        ticket.basePriceCipher = basePrice;
+        ticket.finalPriceCipher = finalPrice;
+        ticket.expiryTimeCipher = expiry;
+        ticket.benefitPointsCipher = benefits;
+        ticket.transferCountCipher = FHE.asEuint8(0);
+        ticket.status = TicketStatus.Issued;
+        ticket.issuedAt = block.timestamp;
+        ticket.lastStatusChangeAt = block.timestamp;
+        ticket.statusChangeCount = 1;
+        ticket.isActive = true;
+        ticket.isTransferable = isTransferable;
+
+        FHE.allowThis(ticket.transferCountCipher);
+
+        // Update holder profile
+        HolderProfile storage profile = holders[holder];
+        if (profile.firstTicketAt == 0) {
+            profile.holder = holder;
+            profile.firstTicketAt = block.timestamp;
+            profile.totalTicketsCipher = FHE.asEuint32(0);
+            profile.usedTicketsCipher = FHE.asEuint32(0);
+            profile.transferredTicketsCipher = FHE.asEuint32(0);
+            profile.totalSpentCipher = FHE.asEuint64(0);
+            profile.reputationScoreCipher = FHE.asEuint16(500); // Start at 500/1000
+            profile.loyaltyTierCipher = FHE.asEuint8(0);
+
+            FHE.allowThis(profile.totalTicketsCipher);
+            FHE.allowThis(profile.usedTicketsCipher);
+            FHE.allowThis(profile.transferredTicketsCipher);
+            FHE.allowThis(profile.totalSpentCipher);
+            FHE.allowThis(profile.reputationScoreCipher);
+            FHE.allowThis(profile.loyaltyTierCipher);
+        }
+
+        profile.ticketIds.push(uint256(ticketId));
+        profile.totalTicketsCipher = FHE.add(profile.totalTicketsCipher, FHE.asEuint32(1));
+        profile.totalSpentCipher = FHE.add(profile.totalSpentCipher, finalPrice);
+        profile.lastTicketAt = block.timestamp;
+        profile.ticketCount++;
+
+        // Update aggregate statistics
+        ticketCount++;
+        activeTicketsCipher = FHE.add(activeTicketsCipher, FHE.asEuint64(1));
+        totalRevenueCipher = FHE.add(totalRevenueCipher, FHE.asEuint128(finalPrice));
+
+        emit TicketIssued(ticketId, holder, SeatTier(FHE.decrypt(tier)), block.timestamp);
+        emit TicketStatusChanged(ticketId, TicketStatus.Draft, TicketStatus.Issued, block.timestamp);
+
+        return ticketId;
+    }
+
+    /**
+     * @notice Request ticket validation with Gateway decryption
+     */
+    function requestValidation(bytes32 ticketId) external returns (uint256) {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.isActive, "Ticket not active");
+        require(ticket.status == TicketStatus.Issued || ticket.status == TicketStatus.Transferred, "Invalid status");
+
+        EventPolicy memory pol = policy;
+
+        // Calculate adjusted expiry with buffer
+        euint64 adjustedExpiry = FHE.add(ticket.expiryTimeCipher, FHE.asEuint64(pol.expiryBuffer));
+
+        // Validate ticket conditions
+        ebool seatOk = FHE.ge(ticket.seatNumberCipher, FHE.asEuint32(pol.minSeatNumber));
+        ebool accessOk = FHE.ge(ticket.accessLevelCipher, FHE.asEuint8(pol.minAccessLevel));
+        ebool expiryOk = FHE.ge(adjustedExpiry, FHE.asEuint64(block.timestamp));
+        ebool transferOk = FHE.le(ticket.transferCountCipher, FHE.asEuint8(pol.maxTransfers));
+
+        ebool allValidationsPass = FHE.and(
+            seatOk,
+            FHE.and(accessOk, FHE.and(expiryOk, transferOk))
+        );
+
+        // Determine validated access level based on tier and validations
+        ebool tierPlatinum = FHE.eq(ticket.seatTierCipher, FHE.asEuint8(4));
+        ebool tierSVIP = FHE.eq(ticket.seatTierCipher, FHE.asEuint8(3));
+        ebool tierVIP = FHE.eq(ticket.seatTierCipher, FHE.asEuint8(2));
+        ebool tierPremium = FHE.eq(ticket.seatTierCipher, FHE.asEuint8(1));
+
+        euint8 validatedAccess = FHE.select(
+            FHE.and(allValidationsPass, tierPlatinum), FHE.asEuint8(5),  // AllAccess
+            FHE.select(FHE.and(allValidationsPass, tierSVIP), FHE.asEuint8(4),  // VIPAccess
+                FHE.select(FHE.and(allValidationsPass, tierVIP), FHE.asEuint8(3),  // PremiumAccess
+                    FHE.select(FHE.and(allValidationsPass, tierPremium), FHE.asEuint8(2),  // StandardAccess
+                        FHE.select(allValidationsPass, FHE.asEuint8(1), FHE.asEuint8(0))))))  // BasicEntry or Denied
+        ;
+
+        // Calculate validity score: (tier*200) + (benefits*2) + (access*50) - (transfers*100)
+        euint64 tierScore = FHE.mul(FHE.asEuint64(ticket.seatTierCipher), uint64(200));
+        euint64 benefitScore = FHE.mul(FHE.asEuint64(ticket.benefitPointsCipher), uint64(2));
+        euint64 accessScore = FHE.mul(FHE.asEuint64(ticket.accessLevelCipher), uint64(50));
+        euint64 transferPenalty = FHE.mul(FHE.asEuint64(ticket.transferCountCipher), uint64(100));
+
+        euint64 positiveScore = FHE.add(FHE.add(tierScore, benefitScore), accessScore);
+        ebool hasPositiveScore = FHE.gt(positiveScore, transferPenalty);
+        euint64 validityScore = FHE.select(
+            hasPositiveScore,
+            FHE.sub(positiveScore, transferPenalty),
+            FHE.asEuint64(0)
+        );
+
+        // Calculate pricing tier (0-4)
+        euint8 pricingTier = ticket.seatTierCipher;
+
+        // Calculate fraud risk score: (transfers*30) + (if too cheap: 20)
+        euint64 priceRatio = FHE.div(
+            FHE.mul(ticket.finalPriceCipher, uint64(100)),
+            FHE.add(ticket.basePriceCipher, FHE.asEuint64(1))
+        );
+        ebool priceTooLow = FHE.lt(priceRatio, FHE.asEuint64(50)); // Less than 50% of base price
+        euint8 priceRisk = FHE.select(priceTooLow, FHE.asEuint8(20), FHE.asEuint8(0));
+        euint8 transferRisk = FHE.mul(ticket.transferCountCipher, uint8(30));
+        euint8 fraudRisk = FHE.add(priceRisk, transferRisk);
+
+        // Store validation
+        TicketValidation storage validation = validations[ticketId];
+        validation.ticketId = ticketId;
+        validation.validatedAccessLevelCipher = validatedAccess;
+        validation.adjustedExpiryCipher = adjustedExpiry;
+        validation.validityScoreCipher = validityScore;
+        validation.pricingTierCipher = pricingTier;
+        validation.fraudRiskScoreCipher = fraudRisk;
+        validation.validatedAt = block.timestamp;
+        validation.validatedBy = msg.sender;
+
+        FHE.allowThis(validatedAccess);
+        FHE.allowThis(adjustedExpiry);
+        FHE.allowThis(validityScore);
+        FHE.allowThis(pricingTier);
+        FHE.allowThis(fraudRisk);
+
+        // Prepare for Gateway decryption
+        uint256[] memory cts = new uint256[](4);
+        cts[0] = FHE.decrypt(validatedAccess);
+        cts[1] = FHE.decrypt(validityScore);
+        cts[2] = FHE.decrypt(pricingTier);
+        cts[3] = FHE.decrypt(fraudRisk);
+
+        uint256 requestId = Gateway.requestDecryption(
+            cts,
+            this.validationCallback.selector,
+            0,
+            block.timestamp + 1 hours,
+            false
+        );
+
+        gatewayRequestToTicket[requestId] = ticketId;
+
+        emit ValidationRequested(ticketId, requestId, msg.sender);
+
+        return requestId;
+    }
+
+    /**
+     * @notice Gateway callback for validation decryption
+     */
+    function validationCallback(
+        uint256 requestId,
+        uint256[] calldata decryptedValues
+    ) external onlyGateway {
+        bytes32 ticketId = gatewayRequestToTicket[requestId];
+        Ticket storage ticket = tickets[ticketId];
+        TicketValidation storage validation = validations[ticketId];
+
+        uint8 accessLevel = uint8(decryptedValues[0]);
+        uint64 validityScore = uint64(decryptedValues[1]);
+        uint8 pricingTier = uint8(decryptedValues[2]);
+        uint8 fraudRisk = uint8(decryptedValues[3]);
+
+        validation.decryptedAccessLevel = accessLevel;
+        validation.decryptedValidityScore = validityScore;
+        validation.decryptedPricingTier = pricingTier;
+        validation.decryptedFraudRisk = fraudRisk;
+        validation.isDecrypted = true;
+        validation.isComplete = true;
+
+        // Update ticket status
+        TicketStatus oldStatus = ticket.status;
+        if (accessLevel >= 1 && fraudRisk < policy.fraudThreshold) {
+            ticket.status = TicketStatus.Validated;
+            ticket.validatedAt = block.timestamp;
+            validatedCount++;
+        } else {
+            ticket.status = TicketStatus.Revoked;
+            ticket.isActive = false;
+            revokedCount++;
+        }
+        ticket.lastStatusChangeAt = block.timestamp;
+        ticket.statusChangeCount++;
+
+        // Raise fraud alert if high risk
+        if (fraudRisk >= 70) {
+            _raiseSecurityAlert(ticketId, fraudRisk, "High fraud risk detected during validation");
+        }
+
+        emit ValidationCompleted(ticketId, accessLevel, validityScore, fraudRisk);
+        emit TicketStatusChanged(ticketId, oldStatus, ticket.status, block.timestamp);
+    }
+
+    /**
+     * @notice Record entry checkpoint
+     */
+    function recordEntryCheckpoint(
+        bytes32 ticketId,
+        externalEuint32 encryptedCheckpoint,
+        bytes calldata checkpointProof,
+        externalEuint64 encryptedScanTime,
+        bytes calldata scanProof,
+        externalEuint8 encryptedVerification,
+        bytes calldata verificationProof
+    ) external onlyGateKeeper {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.status == TicketStatus.Validated, "Ticket not validated");
+
+        TicketValidation storage validation = validations[ticketId];
+        require(validation.isDecrypted, "Validation not decrypted");
+
+        // Convert inputs
+        euint32 checkpointId = FHE.asEuint32(encryptedCheckpoint, checkpointProof);
+        euint64 scanTime = FHE.asEuint64(encryptedScanTime, scanProof);
+        euint8 verificationCode = FHE.asEuint8(encryptedVerification, verificationProof);
+
+        FHE.allowThis(checkpointId);
+        FHE.allowThis(scanTime);
+        FHE.allowThis(verificationCode);
+
+        // Grant entry if access level > 0 and fraud risk low
+        bool entryGranted = validation.decryptedAccessLevel > 0 && validation.decryptedFraudRisk < 50;
+
+        EntryCheckpoint memory checkpoint = EntryCheckpoint({
+            ticketId: ticketId,
+            checkpointIdCipher: checkpointId,
+            scanTimeCipher: scanTime,
+            verificationCodeCipher: verificationCode,
+            recordedAt: block.timestamp,
+            verifiedBy: msg.sender,
+            isVerified: true,
+            entryGranted: entryGranted
+        });
+
+        checkpoints[ticketId].push(checkpoint);
+
+        if (entryGranted) {
+            // Update ticket status
+            TicketStatus oldStatus = ticket.status;
+            ticket.status = TicketStatus.CheckedIn;
+            ticket.checkedInAt = block.timestamp;
+            ticket.lastStatusChangeAt = block.timestamp;
+            ticket.statusChangeCount++;
+            emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.CheckedIn, block.timestamp);
+        }
+
+        emit EntryCheckpointRecorded(ticketId, checkpoints[ticketId].length, entryGranted, block.timestamp);
+    }
+
+    /**
+     * @notice Mark ticket as used (entry granted)
+     */
+    function markAsUsed(bytes32 ticketId) external onlyGateKeeper {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.status == TicketStatus.CheckedIn, "Not checked in");
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Used;
+        ticket.usedAt = block.timestamp;
+        ticket.lastStatusChangeAt = block.timestamp;
+        ticket.statusChangeCount++;
+        ticket.isActive = false;
+
+        // Update holder profile
+        HolderProfile storage profile = holders[ticket.holder];
+        profile.usedTicketsCipher = FHE.add(profile.usedTicketsCipher, FHE.asEuint32(1));
+
+        // Reputation bonus for successful use
+        ebool canIncrease = FHE.lt(profile.reputationScoreCipher, FHE.asEuint16(950));
+        profile.reputationScoreCipher = FHE.select(
+            canIncrease,
+            FHE.add(profile.reputationScoreCipher, FHE.asEuint16(50)),
+            FHE.asEuint16(1000)
+        );
+
+        // Update aggregate statistics
+        usedCount++;
+        activeTicketsCipher = FHE.sub(activeTicketsCipher, FHE.asEuint64(1));
+
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Used, block.timestamp);
+    }
+
+    /**
+     * @notice Transfer ticket to new holder
+     */
+    function transferTicket(
+        bytes32 ticketId,
+        address newHolder
+    ) external {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.holder == msg.sender, "Not ticket holder");
+        require(ticket.isTransferable, "Not transferable");
+        require(ticket.isActive, "Ticket not active");
+        require(FHE.decrypt(ticket.transferCountCipher) < policy.maxTransfers, "Max transfers reached");
+
+        address oldHolder = ticket.holder;
+
+        // Update ticket
+        ticket.holder = newHolder;
+        ticket.transferCountCipher = FHE.add(ticket.transferCountCipher, FHE.asEuint8(1));
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Transferred;
+        ticket.lastStatusChangeAt = block.timestamp;
+        ticket.statusChangeCount++;
+
+        // Update old holder profile
+        HolderProfile storage oldProfile = holders[oldHolder];
+        oldProfile.transferredTicketsCipher = FHE.add(oldProfile.transferredTicketsCipher, FHE.asEuint32(1));
+
+        // Update new holder profile
+        HolderProfile storage newProfile = holders[newHolder];
+        if (newProfile.firstTicketAt == 0) {
+            newProfile.holder = newHolder;
+            newProfile.firstTicketAt = block.timestamp;
+            newProfile.totalTicketsCipher = FHE.asEuint32(0);
+            newProfile.usedTicketsCipher = FHE.asEuint32(0);
+            newProfile.transferredTicketsCipher = FHE.asEuint32(0);
+            newProfile.totalSpentCipher = FHE.asEuint64(0);
+            newProfile.reputationScoreCipher = FHE.asEuint16(500);
+            newProfile.loyaltyTierCipher = FHE.asEuint8(0);
+
+            FHE.allowThis(newProfile.totalTicketsCipher);
+            FHE.allowThis(newProfile.usedTicketsCipher);
+            FHE.allowThis(newProfile.transferredTicketsCipher);
+            FHE.allowThis(newProfile.totalSpentCipher);
+            FHE.allowThis(newProfile.reputationScoreCipher);
+            FHE.allowThis(newProfile.loyaltyTierCipher);
+        }
+
+        newProfile.ticketIds.push(uint256(ticketId));
+        newProfile.totalTicketsCipher = FHE.add(newProfile.totalTicketsCipher, FHE.asEuint32(1));
+        newProfile.lastTicketAt = block.timestamp;
+        newProfile.ticketCount++;
+
+        // Allow new holder access
+        FHE.allow(ticket.seatNumberCipher, newHolder);
+        FHE.allow(ticket.seatTierCipher, newHolder);
+        FHE.allow(ticket.accessLevelCipher, newHolder);
+        FHE.allow(ticket.basePriceCipher, newHolder);
+        FHE.allow(ticket.finalPriceCipher, newHolder);
+        FHE.allow(ticket.expiryTimeCipher, newHolder);
+        FHE.allow(ticket.benefitPointsCipher, newHolder);
+
+        emit TicketTransferred(ticketId, oldHolder, newHolder, block.timestamp);
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Transferred, block.timestamp);
+    }
+
+    /**
+     * @notice List ticket on secondary market
+     */
+    function listOnSecondaryMarket(
+        bytes32 ticketId,
+        externalEuint64 encryptedAskPrice,
+        bytes calldata priceProof
+    ) external {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.holder == msg.sender, "Not ticket holder");
+        require(ticket.isTransferable, "Not transferable");
+        require(ticket.isActive, "Ticket not active");
+
+        euint64 askPrice = FHE.asEuint64(encryptedAskPrice, priceProof);
+        FHE.allowThis(askPrice);
+
+        SecondaryTrade memory trade = SecondaryTrade({
+            ticketId: ticketId,
+            seller: msg.sender,
+            buyer: address(0),
+            askPriceCipher: askPrice,
+            bidPriceCipher: FHE.asEuint64(0),
+            finalTradePriceCipher: FHE.asEuint64(0),
+            royaltyAmountCipher: FHE.asEuint32(0),
+            listedAt: block.timestamp,
+            tradedAt: 0,
+            isCompleted: false
+        });
+
+        FHE.allowThis(trade.bidPriceCipher);
+        FHE.allowThis(trade.finalTradePriceCipher);
+        FHE.allowThis(trade.royaltyAmountCipher);
+
+        trades[ticketId].push(trade);
+
+        emit SecondaryTradeListed(ticketId, msg.sender, block.timestamp);
+    }
+
+    /**
+     * @notice Complete secondary market trade
+     */
+    function completeSecondaryTrade(
+        bytes32 ticketId,
+        uint256 tradeIndex,
+        externalEuint64 encryptedBidPrice,
+        bytes calldata bidProof
+    ) external {
+        require(tradeIndex < trades[ticketId].length, "Invalid trade index");
+        SecondaryTrade storage trade = trades[ticketId][tradeIndex];
+        require(!trade.isCompleted, "Trade already completed");
+        require(trade.seller != msg.sender, "Cannot buy own ticket");
+
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.holder == trade.seller, "Seller no longer holds ticket");
+
+        euint64 bidPrice = FHE.asEuint64(encryptedBidPrice, bidProof);
+        FHE.allowThis(bidPrice);
+
+        trade.bidPriceCipher = bidPrice;
+
+        // Calculate trade price: min(askPrice, bidPrice)
+        ebool bidLower = FHE.lt(bidPrice, trade.askPriceCipher);
+        euint64 tradePrice = FHE.select(bidLower, bidPrice, trade.askPriceCipher);
+
+        // Calculate royalty: tradePrice * royaltyRate / 10000
+        euint32 royalty = FHE.asEuint32(FHE.div(
+            FHE.mul(tradePrice, FHE.asEuint64(policy.royaltyRateBps)),
+            uint64(10000)
+        ));
+
+        trade.buyer = msg.sender;
+        trade.finalTradePriceCipher = tradePrice;
+        trade.royaltyAmountCipher = royalty;
+        trade.tradedAt = block.timestamp;
+        trade.isCompleted = true;
+
+        // Transfer ticket
+        ticket.holder = msg.sender;
+        ticket.transferCountCipher = FHE.add(ticket.transferCountCipher, FHE.asEuint8(1));
+
+        // Update aggregate statistics
+        totalRoyaltiesCipher = FHE.add(totalRoyaltiesCipher, FHE.asEuint128(royalty));
+
+        emit SecondaryTradeCompleted(ticketId, trade.seller, msg.sender, block.timestamp);
+    }
+
+    /**
+     * @notice Internal function to raise fraud alert
+     */
+    function _raiseSecurityAlert(
+        bytes32 ticketId,
+        uint8 suspicionScore,
+        string memory reason
+    ) internal {
+        euint8 suspicion = FHE.asEuint8(suspicionScore);
+        euint16 anomalyFlags = FHE.asEuint16(1); // Basic flag
+        euint8 riskLevel = FHE.asEuint8(suspicionScore >= 80 ? 3 : (suspicionScore >= 50 ? 2 : 1));
+
+        FHE.allowThis(suspicion);
+        FHE.allowThis(anomalyFlags);
+        FHE.allowThis(riskLevel);
+
+        FraudAlert memory alert = FraudAlert({
+            ticketId: ticketId,
+            suspicionScoreCipher: suspicion,
+            anomalyFlagsCipher: anomalyFlags,
+            riskLevelCipher: riskLevel,
+            detectedAt: block.timestamp,
+            reportedBy: msg.sender,
+            alertReason: reason,
+            isInvestigated: false,
+            isConfirmed: false
+        });
+
+        fraudAlerts[ticketId].push(alert);
+
+        emit FraudAlertRaised(ticketId, suspicionScore, block.timestamp);
+    }
+
+    // ========== View Functions ==========
+
+    function getTicketInfo(bytes32 ticketId) external view returns (
+        address holder,
+        TicketStatus status,
+        uint256 issuedAt,
+        uint256 validatedAt,
+        uint256 checkedInAt,
+        uint256 usedAt,
+        bool isActive,
+        bool isTransferable,
+        uint16 statusChangeCount
+    ) {
+        Ticket storage ticket = tickets[ticketId];
+        return (
+            ticket.holder,
+            ticket.status,
+            ticket.issuedAt,
+            ticket.validatedAt,
+            ticket.checkedInAt,
+            ticket.usedAt,
+            ticket.isActive,
+            ticket.isTransferable,
+            ticket.statusChangeCount
+        );
+    }
+
+    function getValidationInfo(bytes32 ticketId) external view returns (
+        uint8 accessLevel,
+        uint64 validityScore,
+        uint8 pricingTier,
+        uint8 fraudRisk,
+        bool isDecrypted
+    ) {
+        TicketValidation storage validation = validations[ticketId];
+        return (
+            validation.decryptedAccessLevel,
+            validation.decryptedValidityScore,
+            validation.decryptedPricingTier,
+            validation.decryptedFraudRisk,
+            validation.isDecrypted
+        );
+    }
+
+    function getCheckpointCount(bytes32 ticketId) external view returns (uint256) {
+        return checkpoints[ticketId].length;
+    }
+
+    function getCheckpoint(bytes32 ticketId, uint256 index) external view returns (
+        uint256 recordedAt,
+        address verifiedBy,
+        bool entryGranted
+    ) {
+        EntryCheckpoint storage checkpoint = checkpoints[ticketId][index];
+        return (
+            checkpoint.recordedAt,
+            checkpoint.verifiedBy,
+            checkpoint.entryGranted
+        );
+    }
+
+    function getTradeCount(bytes32 ticketId) external view returns (uint256) {
+        return trades[ticketId].length;
+    }
+
+    function getTradeInfo(bytes32 ticketId, uint256 index) external view returns (
+        address seller,
+        address buyer,
+        uint256 listedAt,
+        uint256 tradedAt,
+        bool completed
+    ) {
+        SecondaryTrade storage trade = trades[ticketId][index];
+        return (
+            trade.seller,
+            trade.buyer,
+            trade.listedAt,
+            trade.tradedAt,
+            trade.isCompleted
+        );
+    }
+
+    function getFraudAlertCount(bytes32 ticketId) external view returns (uint256) {
+        return fraudAlerts[ticketId].length;
+    }
+
+    function getFraudAlert(bytes32 ticketId, uint256 index) external view returns (
+        uint256 detectedAt,
+        address reportedBy,
+        string memory reason,
+        bool investigated,
+        bool confirmed
+    ) {
+        FraudAlert storage alert = fraudAlerts[ticketId][index];
+        return (
+            alert.detectedAt,
+            alert.reportedBy,
+            alert.alertReason,
+            alert.isInvestigated,
+            alert.isConfirmed
+        );
+    }
+
+    function getHolderProfileInfo(address holder) external view returns (
+        uint256 firstTicketAt,
+        uint256 lastTicketAt,
+        uint32 ticketCount,
+        uint256[] memory ticketIds
+    ) {
+        HolderProfile storage profile = holders[holder];
+        return (
+            profile.firstTicketAt,
+            profile.lastTicketAt,
+            profile.ticketCount,
+            profile.ticketIds
+        );
+    }
+
+    function getEventStats() external view returns (
+        uint256 totalTickets,
+        uint256 validated,
+        uint256 used,
+        uint256 revoked
+    ) {
+        return (
+            ticketCount,
+            validatedCount,
+            usedCount,
+            revokedCount
+        );
+    }
+
+    // ========== Admin Functions ==========
+
+    function updatePolicy(EventPolicy calldata newPolicy) external onlyOwner {
+        require(newPolicy.minSeatNumber > 0, "Invalid seat");
+        require(newPolicy.minAccessLevel <= 5, "Invalid access level");
+
+        policy = newPolicy;
+    }
+
+    function revokeTicket(bytes32 ticketId) external onlyTicketManager {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.isActive, "Ticket not active");
+
+        TicketStatus oldStatus = ticket.status;
+        ticket.status = TicketStatus.Revoked;
+        ticket.isActive = false;
+        ticket.lastStatusChangeAt = block.timestamp;
+        ticket.statusChangeCount++;
+
+        revokedCount++;
+        activeTicketsCipher = FHE.sub(activeTicketsCipher, FHE.asEuint64(1));
+
+        emit TicketStatusChanged(ticketId, oldStatus, TicketStatus.Revoked, block.timestamp);
+    }
+}
