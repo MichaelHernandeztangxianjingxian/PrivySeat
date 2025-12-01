@@ -1,49 +1,39 @@
 import hre from "hardhat";
 
 async function main() {
-  console.log("\n🎫 部署 ClandestineTicketGate 合约到 Sepolia...\n");
+  console.log("\n🎫 Deploying PrivyTicket contract to Sepolia...\n");
 
   const [deployer] = await hre.ethers.getSigners();
-  console.log("部署地址:", deployer.address);
+  console.log("Deployer address:", deployer.address);
 
   const balance = await hre.ethers.provider.getBalance(deployer.address);
-  console.log("账户余额:", hre.ethers.formatEther(balance), "ETH\n");
+  console.log("Account balance:", hre.ethers.formatEther(balance), "ETH\n");
 
-  // 部署合约
-  const ClandestineTicketGate = await hre.ethers.getContractFactory("ClandestineTicketGate");
-  console.log("正在部署合约...");
+  // Deploy contract
+  const PrivyTicket = await hre.ethers.getContractFactory("PrivyTicket");
+  console.log("Deploying contract...");
 
-  const contract = await ClandestineTicketGate.deploy();
+  const contract = await PrivyTicket.deploy();
   await contract.waitForDeployment();
 
   const contractAddress = await contract.getAddress();
-  console.log("✅ 合约已部署到:", contractAddress);
+  console.log("✅ Contract deployed to:", contractAddress);
 
-  // 等待区块确认
-  console.log("\n⏳ 等待区块确认...");
+  // Wait for block confirmations
+  console.log("\n⏳ Waiting for block confirmations...");
   await contract.deploymentTransaction().wait(5);
-  console.log("✅ 5个区块确认完成\n");
+  console.log("✅ 5 block confirmations complete\n");
 
-  // 获取初始状态
-  const policy = await contract.policy();
-  const owner = await contract.owner();
+  // Get initial state
+  const totalTickets = await contract.totalTickets();
 
-  console.log("=== 合约初始状态 ===");
-  console.log("Owner:", owner);
-  console.log("最小座位号:", policy.minSeatNumber.toString());
-  console.log("最小访问级别:", policy.minAccessLevel.toString());
-  console.log("最小有效期:", (Number(policy.minValidityPeriod) / 86400).toString(), "天");
-  console.log("有效期缓冲:", (Number(policy.expiryBuffer) / 86400).toString(), "天");
-  console.log("每层基础价格:", hre.ethers.formatEther(policy.basePricePerTier), "ETH");
-  console.log("需求倍数:", policy.demandMultiplierBps.toString(), "bps (1.5x)");
-  console.log("版税率:", policy.royaltyRateBps.toString(), "bps (5%)");
-  console.log("最大转让次数:", policy.maxTransfers.toString());
-  console.log("欺诈阈值:", policy.fraudThreshold.toString());
+  console.log("=== Contract Initial State ===");
+  console.log("Total Tickets:", totalTickets.toString());
 
-  console.log("\n=== 部署完成 ===");
-  console.log("请将以下地址添加到前端配置文件:");
+  console.log("\n=== Deployment Complete ===");
+  console.log("Add the following address to frontend config:");
   console.log("VITE_CONTRACT_ADDRESS=" + contractAddress);
-  console.log("\n验证合约命令:");
+  console.log("\nVerify contract command:");
   console.log(`npx hardhat verify --network sepolia ${contractAddress}`);
 }
 
