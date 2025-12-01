@@ -2,11 +2,11 @@
 pragma solidity ^0.8.24;
 
 import {FHE, euint32, externalEuint32} from "@fhevm/solidity/lib/FHE.sol";
-import {SepoliaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
 /// @title PrivyTicket - Privacy-Preserving Ticket System
-/// @notice Simple ticket booking with encrypted seat numbers
-contract PrivyTicket is SepoliaConfig {
+/// @notice Ticket booking with encrypted seat numbers and transfer support
+contract PrivyTicket is ZamaEthereumConfig {
 
     // Ticket structure
     struct Ticket {
@@ -16,6 +16,7 @@ contract PrivyTicket is SepoliaConfig {
         uint8 tier;              // Public tier (0-4)
         uint64 expiry;           // Public expiry timestamp
         bool isActive;
+        bool isTransferable;     // Whether ticket can be transferred
         uint256 issuedAt;
     }
 
@@ -27,6 +28,7 @@ contract PrivyTicket is SepoliaConfig {
     // Events
     event TicketIssued(bytes32 indexed ticketId, address indexed holder, uint256 timestamp);
     event TicketRevoked(bytes32 indexed ticketId, uint256 timestamp);
+    event TicketTransferred(bytes32 indexed ticketId, address indexed from, address indexed to, uint256 timestamp);
 
     /// @notice Issue a new ticket with encrypted seat number
     /// @param ticketId Unique ticket identifier
@@ -62,6 +64,7 @@ contract PrivyTicket is SepoliaConfig {
             tier: tier,
             expiry: expiry,
             isActive: true,
+            isTransferable: true,  // Tickets are transferable by default
             issuedAt: block.timestamp
         });
 
@@ -70,6 +73,34 @@ contract PrivyTicket is SepoliaConfig {
         totalTickets++;
 
         emit TicketIssued(ticketId, holder, block.timestamp);
+    }
+
+    /// @notice Transfer a ticket to a new holder
+    /// @param ticketId Ticket to transfer
+    /// @param newHolder New holder address
+    function transferTicket(bytes32 ticketId, address newHolder) external {
+        Ticket storage ticket = tickets[ticketId];
+        require(ticket.issuedAt > 0, "Ticket not found");
+        require(ticket.holder == msg.sender, "Not ticket owner");
+        require(ticket.isActive, "Ticket not active");
+        require(ticket.isTransferable, "Ticket not transferable");
+        require(newHolder != address(0), "Invalid new holder");
+        require(newHolder != msg.sender, "Cannot transfer to self");
+
+        address oldHolder = ticket.holder;
+
+        // Update holder
+        ticket.holder = newHolder;
+
+        // Grant decryption permission to new holder
+        // Note: Old holder retains permission (FHE ACL limitation)
+        FHE.allow(ticket.seatNumber, newHolder);
+
+        // Update user tickets mapping
+        _removeTicketFromUser(oldHolder, ticketId);
+        userTickets[newHolder].push(ticketId);
+
+        emit TicketTransferred(ticketId, oldHolder, newHolder, block.timestamp);
     }
 
     /// @notice Revoke a ticket
@@ -98,12 +129,14 @@ contract PrivyTicket is SepoliaConfig {
     /// @return tier Tier level
     /// @return expiry Expiry timestamp
     /// @return isActive Active status
+    /// @return isTransferable Transferable status
     /// @return issuedAt Issued timestamp
     function getTicketInfo(bytes32 ticketId) external view returns (
         address holder,
         uint8 tier,
         uint64 expiry,
         bool isActive,
+        bool isTransferable,
         uint256 issuedAt
     ) {
         Ticket storage ticket = tickets[ticketId];
@@ -112,11 +145,12 @@ contract PrivyTicket is SepoliaConfig {
             ticket.tier,
             ticket.expiry,
             ticket.isActive,
+            ticket.isTransferable,
             ticket.issuedAt
         );
     }
 
-    /// @notice Get encrypted seat number (only accessible by ticket holder)
+    /// @notice Get encrypted seat number (only accessible by authorized addresses)
     /// @param ticketId Ticket ID
     /// @return Encrypted seat number
     function getSeatNumber(bytes32 ticketId) external view returns (euint32) {
@@ -127,5 +161,20 @@ contract PrivyTicket is SepoliaConfig {
             "No access to seat number"
         );
         return ticket.seatNumber;
+    }
+
+    /// @notice Internal function to remove ticket from user's list
+    /// @param user User address
+    /// @param ticketId Ticket ID to remove
+    function _removeTicketFromUser(address user, bytes32 ticketId) internal {
+        bytes32[] storage tickets_ = userTickets[user];
+        for (uint256 i = 0; i < tickets_.length; i++) {
+            if (tickets_[i] == ticketId) {
+                // Move last element to this position and pop
+                tickets_[i] = tickets_[tickets_.length - 1];
+                tickets_.pop();
+                break;
+            }
+        }
     }
 }
