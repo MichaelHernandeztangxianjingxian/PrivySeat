@@ -1,32 +1,37 @@
 import { useReadContract, useWriteContract, useAccount, useWaitForTransactionReceipt } from 'wagmi';
 import { CONTRACT_ADDRESS, CONTRACT_ABI } from '@/config/contract';
 import { encryptSeatNumber } from '@/utils/fhe';
-import { useToast } from '@/components/ui/use-toast';
 import { useState, useEffect } from 'react';
+import {
+  toastTxPending,
+  toastTxSuccess,
+  toastTxError,
+  toastUserRejected,
+  toastEncrypting,
+  dismissEncryptingToast,
+  toastError
+} from '@/lib/toast-utils';
 
 export interface TicketData {
   seatNumber: number;
   tier: number;
-  accessLevel: number;
-  basePrice: bigint;
+  accessLevel?: number;
+  basePrice?: bigint;
   expiry: bigint;
-  benefits: number;
+  benefits?: number;
 }
 
 export interface TicketInfo {
   holder: string;
-  status: number;
-  issuedAt: bigint;
-  validatedAt: bigint;
-  checkedInAt: bigint;
-  usedAt: bigint;
+  tier: number;
+  expiry: bigint;
   isActive: boolean;
   isTransferable: boolean;
+  issuedAt: bigint;
 }
 
 export function useTickets() {
   const { address } = useAccount();
-  const { toast } = useToast();
   const [isEncrypting, setIsEncrypting] = useState(false);
 
   // Read holder tickets
@@ -37,12 +42,7 @@ export function useTickets() {
     args: address ? [address] : undefined,
   });
 
-  console.log("=== User Tickets Data ===");
-  console.log("Address:", address);
-  console.log("Tickets:", holderTickets);
-  console.log("Loading:", isLoadingTickets);
-
-  // Get ticket info
+  // Get ticket info helper
   const getTicketInfo = (ticketId: string) => {
     return useReadContract({
       address: CONTRACT_ADDRESS,
@@ -52,122 +52,186 @@ export function useTickets() {
     });
   };
 
-  // Check if user is GateKeeper
-  const { data: isGateKeeper } = useReadContract({
-    address: CONTRACT_ADDRESS,
-    abi: CONTRACT_ABI,
-    functionName: 'gateKeepers',
-    args: address ? [address] : undefined,
-  });
-
-  // Write contract hooks
+  // Write contract hooks - Issue Ticket
   const {
     writeContract: issueTicketWrite,
     data: issueTicketHash,
-    isPending: isIssuingTicket,
-    error: issueError
+    isPending: isIssuingTicketPending,
+    error: issueWriteError,
   } = useWriteContract();
 
-  const {
-    writeContract: transferTicketWrite,
-    data: transferTicketHash,
-    isPending: isTransferring,
-    error: transferError
-  } = useWriteContract();
-
-  const {
-    writeContract: validateTicketWrite,
-    data: validateTicketHash,
-    isPending: isValidating,
-    error: validateError
-  } = useWriteContract();
-
-  const {
-    writeContract: checkInWrite,
-    data: checkInHash,
-    isPending: isCheckingIn,
-    error: checkInError
-  } = useWriteContract();
-
-  const {
-    writeContract: markAsUsedWrite,
-    data: markAsUsedHash,
-    isPending: isMarkingAsUsed,
-    error: markAsUsedError
-  } = useWriteContract();
-
+  // Write contract hooks - Revoke Ticket
   const {
     writeContract: revokeTicketWrite,
     data: revokeTicketHash,
-    isPending: isRevoking,
-    error: revokeError
+    isPending: isRevokingPending,
+    error: revokeWriteError,
   } = useWriteContract();
 
-  // Transaction receipts
-  const { isLoading: issueTxLoading, isSuccess: issueTxSuccess } = useWaitForTransactionReceipt({
+  // Write contract hooks - Transfer Ticket
+  const {
+    writeContract: transferTicketWrite,
+    data: transferTicketHash,
+    isPending: isTransferringPending,
+    error: transferWriteError,
+  } = useWriteContract();
+
+  // Transaction receipts with error handling
+  const {
+    isLoading: issueTxLoading,
+    isSuccess: issueTxSuccess,
+    isError: issueTxError,
+    error: issueTxReceiptError
+  } = useWaitForTransactionReceipt({
     hash: issueTicketHash,
   });
 
-  const { isLoading: transferTxLoading, isSuccess: transferTxSuccess } = useWaitForTransactionReceipt({
+  const {
+    isLoading: revokeTxLoading,
+    isSuccess: revokeTxSuccess,
+    isError: revokeTxError,
+    error: revokeTxReceiptError
+  } = useWaitForTransactionReceipt({
+    hash: revokeTicketHash,
+  });
+
+  const {
+    isLoading: transferTxLoading,
+    isSuccess: transferTxSuccess,
+    isError: transferTxError,
+    error: transferTxReceiptError
+  } = useWaitForTransactionReceipt({
     hash: transferTicketHash,
   });
 
-  const { isLoading: validateTxLoading, isSuccess: validateTxSuccess } = useWaitForTransactionReceipt({
-    hash: validateTicketHash,
-  });
+  // === Toast notifications for Issue Ticket ===
+  useEffect(() => {
+    if (issueTicketHash && issueTxLoading) {
+      toastTxPending(issueTicketHash, "Booking ticket...");
+    }
+  }, [issueTicketHash, issueTxLoading]);
+
+  useEffect(() => {
+    if (issueTicketHash && issueTxSuccess) {
+      toastTxSuccess(issueTicketHash, "Ticket booked successfully!");
+      refetchTickets();
+    }
+  }, [issueTicketHash, issueTxSuccess, refetchTickets]);
+
+  useEffect(() => {
+    if (issueTicketHash && issueTxError) {
+      toastTxError(issueTicketHash, issueTxReceiptError || new Error("Transaction failed"));
+    }
+  }, [issueTicketHash, issueTxError, issueTxReceiptError]);
+
+  useEffect(() => {
+    if (issueWriteError) {
+      if (issueWriteError.message?.includes("User denied") || issueWriteError.message?.includes("user rejected")) {
+        toastUserRejected();
+      } else {
+        toastTxError(undefined, issueWriteError);
+      }
+    }
+  }, [issueWriteError]);
+
+  // === Toast notifications for Revoke Ticket ===
+  useEffect(() => {
+    if (revokeTicketHash && revokeTxLoading) {
+      toastTxPending(revokeTicketHash, "Revoking ticket...");
+    }
+  }, [revokeTicketHash, revokeTxLoading]);
+
+  useEffect(() => {
+    if (revokeTicketHash && revokeTxSuccess) {
+      toastTxSuccess(revokeTicketHash, "Ticket revoked successfully!");
+      refetchTickets();
+    }
+  }, [revokeTicketHash, revokeTxSuccess, refetchTickets]);
+
+  useEffect(() => {
+    if (revokeTicketHash && revokeTxError) {
+      toastTxError(revokeTicketHash, revokeTxReceiptError || new Error("Transaction failed"));
+    }
+  }, [revokeTicketHash, revokeTxError, revokeTxReceiptError]);
+
+  useEffect(() => {
+    if (revokeWriteError) {
+      if (revokeWriteError.message?.includes("User denied") || revokeWriteError.message?.includes("user rejected")) {
+        toastUserRejected();
+      } else {
+        toastTxError(undefined, revokeWriteError);
+      }
+    }
+  }, [revokeWriteError]);
+
+  // === Toast notifications for Transfer Ticket ===
+  useEffect(() => {
+    if (transferTicketHash && transferTxLoading) {
+      toastTxPending(transferTicketHash, "Transferring ticket...");
+    }
+  }, [transferTicketHash, transferTxLoading]);
+
+  useEffect(() => {
+    if (transferTicketHash && transferTxSuccess) {
+      toastTxSuccess(transferTicketHash, "Ticket transferred successfully!");
+      refetchTickets();
+    }
+  }, [transferTicketHash, transferTxSuccess, refetchTickets]);
+
+  useEffect(() => {
+    if (transferTicketHash && transferTxError) {
+      toastTxError(transferTicketHash, transferTxReceiptError || new Error("Transaction failed"));
+    }
+  }, [transferTicketHash, transferTxError, transferTxReceiptError]);
+
+  useEffect(() => {
+    if (transferWriteError) {
+      if (transferWriteError.message?.includes("User denied") || transferWriteError.message?.includes("user rejected")) {
+        toastUserRejected();
+      } else {
+        toastTxError(undefined, transferWriteError);
+      }
+    }
+  }, [transferWriteError]);
 
   // Issue ticket with FHE encryption
   const issueTicket = async (
     ticketId: string,
     holder: string,
-    ticketData: TicketData,
-    isTransferable: boolean = true
+    ticketData: TicketData
   ) => {
     if (!address) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet to issue tickets",
-        variant: "destructive",
-      });
+      toastError("Wallet not connected", "Please connect your wallet to issue tickets");
       return;
     }
 
+    let encryptingToastId: string | number | undefined;
+
     try {
       setIsEncrypting(true);
+      encryptingToastId = toastEncrypting();
 
       console.log("=== Issue Ticket Debug ===");
       console.log("Ticket ID:", ticketId);
       console.log("Holder:", holder);
-      console.log("Sender (msg.sender):", address);
-      console.log("Ticket Data:", ticketData);
+      console.log("Seat Number:", ticketData.seatNumber);
+      console.log("Tier:", ticketData.tier);
+      console.log("Expiry:", ticketData.expiry.toString());
 
-      // Encrypt only seat number for privacy
+      // Encrypt seat number for privacy
       const encryptedSeat = await encryptSeatNumber(
         ticketData.seatNumber,
-        CONTRACT_ADDRESS,
-        address
+        address as `0x${string}`,
+        CONTRACT_ADDRESS
       );
 
       setIsEncrypting(false);
+      if (encryptingToastId) dismissEncryptingToast(encryptingToastId);
 
       console.log("Encrypted Seat Handle:", encryptedSeat.handle);
-      console.log("Seat Proof:", encryptedSeat.proof);
 
-      // Call contract - NEW SIMPLE CONTRACT
-      // issueTicket(bytes32 ticketId, address holder, externalEuint32 encryptedSeat, bytes seatProof, uint8 tier, uint64 expiry)
-      console.log("=== Calling Contract ===");
-      console.log("Contract Address:", CONTRACT_ADDRESS);
-      console.log("Function:", "issueTicket");
-      console.log("Args:", [
-        ticketId,
-        holder,
-        encryptedSeat.handle,
-        encryptedSeat.proof.substring(0, 100) + "...",
-        ticketData.tier,
-        ticketData.expiry.toString(),
-      ]);
-
-      const result = await issueTicketWrite({
+      // Call contract
+      await issueTicketWrite({
         address: CONTRACT_ADDRESS,
         abi: CONTRACT_ABI,
         functionName: 'issueTicket',
@@ -180,174 +244,55 @@ export function useTickets() {
           ticketData.expiry,
         ],
       });
-
-      console.log("=== Transaction Submitted ===");
-      console.log("Result:", result);
-
-      toast({
-        title: "Ticket Issued",
-        description: "Transaction submitted successfully",
-      });
     } catch (error) {
       setIsEncrypting(false);
+      if (encryptingToastId) dismissEncryptingToast(encryptingToastId);
       console.error('Error issuing ticket:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to issue ticket",
-        variant: "destructive",
-      });
+
+      if (error instanceof Error) {
+        if (error.message.includes("User denied") || error.message.includes("user rejected")) {
+          toastUserRejected();
+        } else {
+          toastError("Failed to issue ticket", error.message);
+        }
+      }
     }
   };
 
-  // Transfer ticket
-  const transferTicket = async (ticketId: string, to: string) => {
+  // Transfer ticket to new holder
+  const transferTicket = async (ticketId: string, newHolder: string) => {
     if (!address) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet to transfer tickets",
-        variant: "destructive",
-      });
+      toastError("Wallet not connected", "Please connect your wallet to transfer tickets");
       return;
     }
 
     try {
+      console.log("=== Transfer Ticket Debug ===");
+      console.log("Ticket ID:", ticketId);
+      console.log("New Holder:", newHolder);
+
       await transferTicketWrite({
         address: CONTRACT_ADDRESS,
         abi: CONTRACT_ABI,
         functionName: 'transferTicket',
-        args: [ticketId as `0x${string}`, to as `0x${string}`],
-      });
-
-      toast({
-        title: "Transfer Initiated",
-        description: "Transaction submitted successfully",
+        args: [ticketId as `0x${string}`, newHolder as `0x${string}`],
       });
     } catch (error) {
       console.error('Error transferring ticket:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to transfer ticket",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Validate ticket (GateKeeper only)
-  const validateTicket = async (ticketId: string) => {
-    if (!address) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet to validate tickets",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!isGateKeeper) {
-      toast({
-        title: "Unauthorized",
-        description: "Only GateKeepers can validate tickets",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    try {
-      await validateTicketWrite({
-        address: CONTRACT_ADDRESS,
-        abi: CONTRACT_ABI,
-        functionName: 'validateTicket',
-        args: [ticketId as `0x${string}`],
-      });
-
-      toast({
-        title: "Validation Initiated",
-        description: "Transaction submitted successfully",
-      });
-    } catch (error) {
-      console.error('Error validating ticket:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to validate ticket",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Check in ticket
-  const checkInTicket = async (ticketId: string) => {
-    if (!address || !isGateKeeper) {
-      toast({
-        title: "Unauthorized",
-        description: "Only GateKeepers can check in tickets",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    try {
-      await checkInWrite({
-        address: CONTRACT_ADDRESS,
-        abi: CONTRACT_ABI,
-        functionName: 'checkIn',
-        args: [ticketId as `0x${string}`],
-      });
-
-      toast({
-        title: "Check-in Initiated",
-        description: "Transaction submitted successfully",
-      });
-    } catch (error) {
-      console.error('Error checking in ticket:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to check in ticket",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Mark ticket as used
-  const markTicketAsUsed = async (ticketId: string) => {
-    if (!address || !isGateKeeper) {
-      toast({
-        title: "Unauthorized",
-        description: "Only GateKeepers can mark tickets as used",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    try {
-      await markAsUsedWrite({
-        address: CONTRACT_ADDRESS,
-        abi: CONTRACT_ABI,
-        functionName: 'markAsUsed',
-        args: [ticketId as `0x${string}`],
-      });
-
-      toast({
-        title: "Marked as Used",
-        description: "Transaction submitted successfully",
-      });
-    } catch (error) {
-      console.error('Error marking ticket as used:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to mark ticket as used",
-        variant: "destructive",
-      });
+      if (error instanceof Error) {
+        if (error.message.includes("User denied") || error.message.includes("user rejected")) {
+          toastUserRejected();
+        } else {
+          toastError("Failed to transfer ticket", error.message);
+        }
+      }
     }
   };
 
   // Revoke ticket
   const revokeTicket = async (ticketId: string) => {
     if (!address) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet to revoke tickets",
-        variant: "destructive",
-      });
+      toastError("Wallet not connected", "Please connect your wallet to revoke tickets");
       return;
     }
 
@@ -358,18 +303,8 @@ export function useTickets() {
         functionName: 'revokeTicket',
         args: [ticketId as `0x${string}`],
       });
-
-      toast({
-        title: "Revoke Initiated",
-        description: "Transaction submitted successfully",
-      });
     } catch (error) {
       console.error('Error revoking ticket:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to revoke ticket",
-        variant: "destructive",
-      });
     }
   };
 
@@ -377,38 +312,33 @@ export function useTickets() {
     // Data
     holderTickets: (holderTickets as string[]) || [],
     isLoadingTickets,
-    isGateKeeper: isGateKeeper as boolean || false,
 
     // Functions
     issueTicket,
     transferTicket,
-    validateTicket,
-    checkInTicket,
-    markTicketAsUsed,
     revokeTicket,
     getTicketInfo,
     refetchTickets,
 
     // States
     isEncrypting,
-    isIssuingTicket: isIssuingTicket || issueTxLoading,
-    isTransferring: isTransferring || transferTxLoading,
-    isValidating: isValidating || validateTxLoading,
-    isCheckingIn,
-    isMarkingAsUsed,
-    isRevoking,
+    isIssuingTicket: isIssuingTicketPending || issueTxLoading,
+    isTransferring: isTransferringPending || transferTxLoading,
+    isRevoking: isRevokingPending || revokeTxLoading,
 
     // Success states
     issueTxSuccess,
     transferTxSuccess,
-    validateTxSuccess,
+    revokeTxSuccess,
+
+    // Transaction hashes
+    issueTicketHash,
+    transferTicketHash,
+    revokeTicketHash,
 
     // Errors
-    issueError,
-    transferError,
-    validateError,
-    checkInError,
-    markAsUsedError,
-    revokeError,
+    issueError: issueWriteError,
+    transferError: transferWriteError,
+    revokeError: revokeWriteError,
   };
 }
