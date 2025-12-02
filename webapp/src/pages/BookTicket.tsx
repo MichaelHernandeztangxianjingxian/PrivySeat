@@ -12,8 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { useToast } from '@/components/ui/use-toast';
 import { useTickets } from '@/hooks/useTickets';
+import { toastError } from '@/lib/toast-utils';
 import Navbar from '@/components/Navbar';
 
 const TIER_NAMES = ['Standard', 'Silver', 'Gold', 'Platinum', 'Diamond'];
@@ -22,13 +22,11 @@ const TIER_BASE_PRICES = [0.01, 0.025, 0.05, 0.1, 0.25]; // in ETH
 const BookTicket = () => {
   const { address, isConnected } = useAccount();
   const navigate = useNavigate();
-  const { toast } = useToast();
   const {
     issueTicket,
     isIssuingTicket,
     isEncrypting,
-    issueTxSuccess,
-    issueError
+    issueTxSuccess
   } = useTickets();
 
   // Form state
@@ -66,59 +64,32 @@ const BookTicket = () => {
     }
   }, [address, holderAddress]);
 
-  // Handle success
+  // Handle success - navigate to my tickets after successful booking
   useEffect(() => {
     if (issueTxSuccess) {
-      toast({
-        title: "Ticket Booked Successfully!",
-        description: `Ticket ID: ${ticketId.slice(0, 10)}...${ticketId.slice(-8)}`,
-      });
       setTimeout(() => {
         navigate('/my-tickets');
       }, 2000);
     }
-  }, [issueTxSuccess, ticketId, navigate, toast]);
-
-  // Handle errors
-  useEffect(() => {
-    if (issueError) {
-      toast({
-        title: "Booking Failed",
-        description: issueError.message || "Failed to book ticket",
-        variant: "destructive",
-      });
-    }
-  }, [issueError, toast]);
+  }, [issueTxSuccess, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!isConnected) {
-      toast({
-        title: "Wallet not connected",
-        description: "Please connect your wallet to book tickets",
-        variant: "destructive",
-      });
+      toastError("Wallet not connected", "Please connect your wallet to book tickets");
       return;
     }
 
     // Validate form
     if (!ticketId || !holderAddress || !seatNumber || !expiryDate) {
-      toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields",
-        variant: "destructive",
-      });
+      toastError("Missing Information", "Please fill in all required fields");
       return;
     }
 
     // Validate Ethereum address
     if (!ethers.isAddress(holderAddress)) {
-      toast({
-        title: "Invalid Address",
-        description: "Please enter a valid Ethereum address",
-        variant: "destructive",
-      });
+      toastError("Invalid Address", "Please enter a valid Ethereum address");
       return;
     }
 
