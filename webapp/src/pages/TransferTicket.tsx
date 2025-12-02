@@ -1,185 +1,113 @@
 import { useState, useEffect } from 'react';
 import { useAccount } from 'wagmi';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ethers } from 'ethers';
+import { isAddress } from 'viem';
 import {
   Send,
+  Shield,
+  ArrowLeft,
+  Loader2,
+  CheckCircle,
+  AlertCircle,
   User,
   Ticket,
-  AlertCircle,
-  CheckCircle,
-  ArrowRight,
-  Shield,
-  Loader2,
-  History,
-  Hash
+  Hash,
+  Star,
+  Calendar
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { useToast } from '@/components/ui/use-toast';
 import { useTickets } from '@/hooks/useTickets';
 import { useReadContract } from 'wagmi';
 import { CONTRACT_ADDRESS, CONTRACT_ABI } from '@/config/contract';
 import { format } from 'date-fns';
 import Navbar from '@/components/Navbar';
 
-interface TransferHistoryItem {
-  ticketId: string;
-  from: string;
-  to: string;
-  timestamp: Date;
-}
-
 const TransferTicket = () => {
-  const { address, isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
   const navigate = useNavigate();
   const location = useLocation();
-  const { toast } = useToast();
+
+  const [selectedTicketId, setSelectedTicketId] = useState<string>('');
+  const [recipientAddress, setRecipientAddress] = useState('');
+  const [addressError, setAddressError] = useState('');
+
   const {
     holderTickets,
+    isLoadingTickets,
     transferTicket,
     isTransferring,
     transferTxSuccess,
-    transferError,
-    refetchTickets,
   } = useTickets();
 
-  // Form state
-  const [selectedTicket, setSelectedTicket] = useState('');
-  const [recipientAddress, setRecipientAddress] = useState('');
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [transferHistory, setTransferHistory] = useState<TransferHistoryItem[]>([]);
-
-  // Pre-select ticket if passed from My Tickets page
+  // Get ticket ID from navigation state
   useEffect(() => {
     if (location.state?.ticketId) {
-      setSelectedTicket(location.state.ticketId);
+      setSelectedTicketId(location.state.ticketId);
     }
   }, [location.state]);
 
-  // Load transfer history from localStorage
-  useEffect(() => {
-    const history = localStorage.getItem('transferHistory');
-    if (history) {
-      setTransferHistory(JSON.parse(history));
-    }
-  }, []);
-
-  // Get ticket info for selected ticket
-  const { data: selectedTicketInfo } = useReadContract({
+  // Read ticket info for the selected ticket
+  const { data: ticketInfo, isLoading: isLoadingTicketInfo } = useReadContract({
     address: CONTRACT_ADDRESS,
     abi: CONTRACT_ABI,
     functionName: 'getTicketInfo',
-    args: selectedTicket ? [selectedTicket as `0x${string}`] : undefined,
+    args: selectedTicketId ? [selectedTicketId as `0x${string}`] : undefined,
   });
 
-  // Handle successful transfer
+  // Validate address input
+  const validateAddress = (addr: string) => {
+    if (!addr) {
+      setAddressError('');
+      return false;
+    }
+    if (!isAddress(addr)) {
+      setAddressError('Invalid Ethereum address');
+      return false;
+    }
+    if (addr.toLowerCase() === address?.toLowerCase()) {
+      setAddressError('Cannot transfer to yourself');
+      return false;
+    }
+    setAddressError('');
+    return true;
+  };
+
+  const handleAddressChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const addr = e.target.value;
+    setRecipientAddress(addr);
+    if (addr) {
+      validateAddress(addr);
+    } else {
+      setAddressError('');
+    }
+  };
+
+  const handleTransfer = async () => {
+    if (!selectedTicketId || !recipientAddress) return;
+    if (!validateAddress(recipientAddress)) return;
+
+    try {
+      await transferTicket(selectedTicketId, recipientAddress);
+    } catch (error) {
+      console.error('Transfer failed:', error);
+    }
+  };
+
+  // Redirect after successful transfer
   useEffect(() => {
     if (transferTxSuccess) {
-      // Add to history
-      const newHistoryItem: TransferHistoryItem = {
-        ticketId: selectedTicket,
-        from: address!,
-        to: recipientAddress,
-        timestamp: new Date(),
-      };
-
-      const updatedHistory = [newHistoryItem, ...transferHistory].slice(0, 10); // Keep last 10
-      setTransferHistory(updatedHistory);
-      localStorage.setItem('transferHistory', JSON.stringify(updatedHistory));
-
-      toast({
-        title: "Transfer Successful!",
-        description: "The ticket has been transferred to the new owner.",
-      });
-
-      // Reset form
-      setSelectedTicket('');
-      setRecipientAddress('');
-      setIsConfirmOpen(false);
-
-      // Refresh tickets and redirect
-      refetchTickets();
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         navigate('/my-tickets');
       }, 2000);
+      return () => clearTimeout(timer);
     }
-  }, [transferTxSuccess]);
-
-  // Handle transfer errors
-  useEffect(() => {
-    if (transferError) {
-      toast({
-        title: "Transfer Failed",
-        description: transferError.message || "Failed to transfer ticket",
-        variant: "destructive",
-      });
-    }
-  }, [transferError]);
-
-  const handleTransfer = () => {
-    // Validate inputs
-    if (!selectedTicket) {
-      toast({
-        title: "No Ticket Selected",
-        description: "Please select a ticket to transfer",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!recipientAddress) {
-      toast({
-        title: "No Recipient",
-        description: "Please enter a recipient address",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!ethers.isAddress(recipientAddress)) {
-      toast({
-        title: "Invalid Address",
-        description: "Please enter a valid Ethereum address",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (recipientAddress.toLowerCase() === address?.toLowerCase()) {
-      toast({
-        title: "Invalid Recipient",
-        description: "You cannot transfer a ticket to yourself",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // Open confirmation dialog
-    setIsConfirmOpen(true);
-  };
-
-  const confirmTransfer = async () => {
-    try {
-      await transferTicket(selectedTicket, recipientAddress);
-    } catch (error) {
-      console.error('Error transferring ticket:', error);
-    }
-  };
+  }, [transferTxSuccess, navigate]);
 
   if (!isConnected) {
     return (
@@ -189,7 +117,7 @@ const TransferTicket = () => {
           <Alert>
             <Shield className="h-4 w-4" />
             <AlertDescription>
-              Please connect your wallet to transfer tickets
+              Please connect your wallet to access this feature
             </AlertDescription>
           </Alert>
         </div>
@@ -197,16 +125,33 @@ const TransferTicket = () => {
     );
   }
 
-  const isTransferable = selectedTicketInfo && selectedTicketInfo[7]; // isTransferable flag
-  const ticketStatus = selectedTicketInfo ? Number(selectedTicketInfo[1]) : null;
-  const canTransfer = isTransferable && ticketStatus === 0; // Active status
+  // Parse ticket info
+  const parseTicketInfo = () => {
+    if (!ticketInfo || !Array.isArray(ticketInfo)) return null;
+    // Contract returns: holder, tier, expiry, isActive, isTransferable, issuedAt
+    const [holder, tier, expiry, isActive, isTransferable, issuedAt] = ticketInfo;
+    return { holder, tier, expiry, isActive, isTransferable, issuedAt };
+  };
+
+  const parsedInfo = parseTicketInfo();
+  const canTransfer = parsedInfo?.isActive && parsedInfo?.isTransferable;
 
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
       <div className="container mx-auto px-4 pt-24 pb-12">
-        <div className="max-w-4xl mx-auto">
+        <div className="max-w-2xl mx-auto">
+          {/* Back Button */}
+          <Button
+            variant="ghost"
+            className="mb-6"
+            onClick={() => navigate('/my-tickets')}
+          >
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to My Tickets
+          </Button>
+
           {/* Header */}
           <div className="mb-8">
             <h1 className="text-4xl font-bold text-foreground mb-2">Transfer Ticket</h1>
@@ -215,268 +160,267 @@ const TransferTicket = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Transfer Form */}
-            <div className="lg:col-span-2 space-y-6">
-              {/* Transfer Card */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Send className="h-5 w-5" />
-                    Transfer Details
-                  </CardTitle>
-                  <CardDescription>
-                    Select a ticket and enter the recipient's address
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  {/* Ticket Selection */}
-                  <div className="space-y-2">
-                    <Label htmlFor="ticket">Select Ticket</Label>
-                    <Select value={selectedTicket} onValueChange={setSelectedTicket}>
-                      <SelectTrigger id="ticket">
-                        <SelectValue placeholder="Choose a ticket to transfer" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {holderTickets.length === 0 ? (
-                          <div className="p-2 text-sm text-muted-foreground text-center">
-                            No tickets available
-                          </div>
-                        ) : (
-                          holderTickets.map((ticketId) => (
-                            <SelectItem key={ticketId} value={ticketId}>
-                              <div className="flex items-center gap-2">
-                                <Hash className="h-3 w-3" />
-                                <span className="font-mono text-xs">
-                                  {ticketId.slice(0, 8)}...{ticketId.slice(-6)}
-                                </span>
-                              </div>
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
+          {/* Transfer Success */}
+          {transferTxSuccess && (
+            <Alert className="mb-6 border-green-500 bg-green-50 dark:bg-green-950">
+              <CheckCircle className="h-4 w-4 text-green-600" />
+              <AlertDescription className="text-green-600">
+                Ticket transferred successfully! Redirecting to My Tickets...
+              </AlertDescription>
+            </Alert>
+          )}
 
-                  {/* Selected Ticket Info */}
-                  {selectedTicketInfo && (
-                    <div className="p-4 bg-muted rounded-lg space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">Status</span>
-                        <Badge variant={canTransfer ? "default" : "secondary"}>
-                          {canTransfer ? 'Transferable' : 'Non-Transferable'}
-                        </Badge>
+          {/* Ticket Selection */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Ticket className="h-5 w-5" />
+                Select Ticket
+              </CardTitle>
+              <CardDescription>
+                Choose a ticket to transfer
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoadingTickets ? (
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading your tickets...
+                </div>
+              ) : holderTickets.length === 0 ? (
+                <div className="text-center py-6">
+                  <Ticket className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-muted-foreground">You don't have any tickets to transfer</p>
+                  <Button className="mt-4" onClick={() => navigate('/book')}>
+                    Book a Ticket
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {holderTickets.map((ticketId) => (
+                    <TicketOption
+                      key={ticketId}
+                      ticketId={ticketId}
+                      isSelected={selectedTicketId === ticketId}
+                      onSelect={() => setSelectedTicketId(ticketId)}
+                    />
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Selected Ticket Details */}
+          {selectedTicketId && parsedInfo && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Hash className="h-5 w-5" />
+                  Ticket Details
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {isLoadingTicketInfo ? (
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading ticket details...
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-4 text-sm">
+                      <div>
+                        <span className="text-muted-foreground">Ticket ID:</span>
+                        <p className="font-mono text-xs mt-1">
+                          {selectedTicketId.slice(0, 10)}...{selectedTicketId.slice(-8)}
+                        </p>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">Current Holder</span>
-                        <span className="font-mono text-xs">
-                          {(selectedTicketInfo[0] as string).slice(0, 6)}...
-                          {(selectedTicketInfo[0] as string).slice(-4)}
+                      <div>
+                        <span className="text-muted-foreground">Status:</span>
+                        <div className="mt-1">
+                          <Badge variant={parsedInfo.isActive ? "default" : "secondary"}>
+                            {parsedInfo.isActive ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Star className="h-4 w-4 text-yellow-500" />
+                        <span className="text-muted-foreground">Tier:</span>
+                        <span>{Number(parsedInfo.tier)}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Calendar className="h-4 w-4 text-blue-500" />
+                        <span className="text-muted-foreground">Expires:</span>
+                        <span>
+                          {parsedInfo.expiry && parsedInfo.expiry !== 0n
+                            ? format(new Date(Number(parsedInfo.expiry) * 1000), 'MMM dd, yyyy')
+                            : 'Never'}
                         </span>
                       </div>
                     </div>
-                  )}
 
-                  {/* Transfer Arrow Visual */}
-                  {selectedTicket && (
-                    <div className="flex items-center justify-center py-4">
-                      <div className="flex items-center gap-4">
-                        <div className="text-center">
-                          <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-2">
-                            <User className="h-6 w-6 text-primary" />
-                          </div>
-                          <span className="text-xs text-muted-foreground">From You</span>
-                        </div>
-                        <ArrowRight className="h-6 w-6 text-muted-foreground" />
-                        <div className="text-center">
-                          <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center mb-2">
-                            <User className="h-6 w-6 text-muted-foreground" />
-                          </div>
-                          <span className="text-xs text-muted-foreground">To Recipient</span>
-                        </div>
-                      </div>
+                    <Separator />
+
+                    <div className="flex items-center gap-2">
+                      <Send className="h-4 w-4" />
+                      <span className="text-muted-foreground">Transferable:</span>
+                      <Badge variant={parsedInfo.isTransferable ? "default" : "destructive"}>
+                        {parsedInfo.isTransferable ? 'Yes' : 'No'}
+                      </Badge>
                     </div>
-                  )}
 
-                  {/* Recipient Address */}
-                  <div className="space-y-2">
-                    <Label htmlFor="recipient">Recipient Address</Label>
-                    <Input
-                      id="recipient"
-                      value={recipientAddress}
-                      onChange={(e) => setRecipientAddress(e.target.value)}
-                      placeholder="0x..."
-                      className="font-mono"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Enter the Ethereum address of the person you want to transfer the ticket to
-                    </p>
-                  </div>
-
-                  <Separator />
-
-                  {/* Warning Alert */}
-                  <Alert>
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Important</AlertTitle>
-                    <AlertDescription>
-                      Ticket transfers are permanent and cannot be reversed. Make sure you have
-                      entered the correct recipient address.
-                    </AlertDescription>
-                  </Alert>
-
-                  {/* Transfer Button */}
-                  <Button
-                    onClick={handleTransfer}
-                    className="w-full"
-                    size="lg"
-                    disabled={!selectedTicket || !recipientAddress || isTransferring || !canTransfer}
-                  >
-                    {isTransferring ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Transferring...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="mr-2 h-4 w-4" />
-                        Transfer Ticket
-                      </>
+                    {!parsedInfo.isTransferable && (
+                      <Alert variant="destructive">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertDescription>
+                          This ticket is not transferable.
+                        </AlertDescription>
+                      </Alert>
                     )}
-                  </Button>
 
-                  {!canTransfer && selectedTicket && (
-                    <Alert variant="destructive">
-                      <XCircle className="h-4 w-4" />
-                      <AlertDescription>
-                        This ticket cannot be transferred. It may be non-transferable or not in an active state.
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+                    {!parsedInfo.isActive && (
+                      <Alert variant="destructive">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertDescription>
+                          This ticket is no longer active and cannot be transferred.
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
-            {/* Transfer History */}
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <History className="h-4 w-4" />
-                    Recent Transfers
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {transferHistory.length === 0 ? (
-                    <div className="text-center py-6">
-                      <History className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                      <p className="text-sm text-muted-foreground">No transfer history</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {transferHistory.map((item, index) => (
-                        <div key={index} className="text-xs space-y-1 p-2 bg-muted rounded">
-                          <div className="font-mono">
-                            {item.ticketId.slice(0, 8)}...{item.ticketId.slice(-6)}
-                          </div>
-                          <div className="flex items-center gap-1 text-muted-foreground">
-                            <User className="h-3 w-3" />
-                            <span>{item.to.slice(0, 6)}...{item.to.slice(-4)}</span>
-                          </div>
-                          <div className="text-muted-foreground">
-                            {format(new Date(item.timestamp), 'MMM dd, HH:mm')}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+          {/* Recipient Address */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <User className="h-5 w-5" />
+                Recipient
+              </CardTitle>
+              <CardDescription>
+                Enter the wallet address of the new ticket holder
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="recipient">Recipient Address</Label>
+                <Input
+                  id="recipient"
+                  placeholder="0x..."
+                  value={recipientAddress}
+                  onChange={handleAddressChange}
+                  className={addressError ? 'border-red-500' : ''}
+                />
+                {addressError && (
+                  <p className="text-sm text-red-500">{addressError}</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-              {/* Privacy Notice */}
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="flex items-start gap-3">
-                    <Shield className="h-5 w-5 text-primary mt-0.5" />
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium">Privacy Protected</p>
-                      <p className="text-xs text-muted-foreground">
-                        All ticket data remains encrypted during the transfer process
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+          {/* Privacy Notice */}
+          <div className="flex items-start gap-3 p-4 bg-muted rounded-lg mb-6">
+            <Shield className="h-5 w-5 text-primary mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Privacy Protected Transfer</p>
+              <p className="text-xs text-muted-foreground">
+                Your seat information remains encrypted throughout the transfer process.
+                The new holder will be granted decryption access to view their seat number.
+              </p>
             </div>
           </div>
+
+          {/* Transfer Button */}
+          <Button
+            className="w-full"
+            size="lg"
+            onClick={handleTransfer}
+            disabled={
+              !selectedTicketId ||
+              !recipientAddress ||
+              !!addressError ||
+              !canTransfer ||
+              isTransferring
+            }
+          >
+            {isTransferring ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Transferring...
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4 mr-2" />
+                Transfer Ticket
+              </>
+            )}
+          </Button>
         </div>
       </div>
+    </div>
+  );
+};
 
-      {/* Confirmation Dialog */}
-      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm Transfer</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to transfer this ticket? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
+// Ticket option component for selection
+interface TicketOptionProps {
+  ticketId: string;
+  isSelected: boolean;
+  onSelect: () => void;
+}
 
-          <div className="space-y-4 my-4">
-            <div className="p-4 bg-muted rounded-lg space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">Ticket ID</span>
-                <span className="font-mono text-xs">
-                  {selectedTicket.slice(0, 8)}...{selectedTicket.slice(-6)}
-                </span>
-              </div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">From</span>
-                <span className="font-mono text-xs">
-                  {address?.slice(0, 6)}...{address?.slice(-4)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-muted-foreground">To</span>
-                <span className="font-mono text-xs">
-                  {recipientAddress.slice(0, 6)}...{recipientAddress.slice(-4)}
-                </span>
-              </div>
-            </div>
+const TicketOption: React.FC<TicketOptionProps> = ({ ticketId, isSelected, onSelect }) => {
+  const { data: ticketInfo } = useReadContract({
+    address: CONTRACT_ADDRESS,
+    abi: CONTRACT_ABI,
+    functionName: 'getTicketInfo',
+    args: [ticketId as `0x${string}`],
+  });
 
-            <Alert>
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription>
-                Once transferred, you will no longer have access to this ticket.
-              </AlertDescription>
-            </Alert>
+  const parseInfo = () => {
+    if (!ticketInfo || !Array.isArray(ticketInfo)) return null;
+    const [holder, tier, expiry, isActive, isTransferable] = ticketInfo;
+    return { tier, isActive, isTransferable };
+  };
+
+  const info = parseInfo();
+
+  return (
+    <div
+      className={`p-3 border rounded-lg cursor-pointer transition-all ${
+        isSelected
+          ? 'border-primary bg-primary/5'
+          : 'border-border hover:border-primary/50'
+      }`}
+      onClick={onSelect}
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Ticket className={`h-5 w-5 ${isSelected ? 'text-primary' : 'text-muted-foreground'}`} />
+          <div>
+            <p className="font-mono text-sm">
+              {ticketId.slice(0, 10)}...{ticketId.slice(-6)}
+            </p>
+            {info && (
+              <p className="text-xs text-muted-foreground">
+                Tier {Number(info.tier)} • {info.isActive ? 'Active' : 'Inactive'}
+                {info.isTransferable ? '' : ' • Non-transferable'}
+              </p>
+            )}
           </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setIsConfirmOpen(false)}
-              disabled={isTransferring}
-            >
-              Cancel
-            </Button>
-            <Button onClick={confirmTransfer} disabled={isTransferring}>
-              {isTransferring ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Transferring...
-                </>
-              ) : (
-                <>
-                  <CheckCircle className="mr-2 h-4 w-4" />
-                  Confirm Transfer
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </div>
+        <div className="flex items-center gap-2">
+          {info?.isActive && info?.isTransferable && (
+            <Badge variant="outline" className="text-green-600 border-green-600">
+              <CheckCircle className="h-3 w-3 mr-1" />
+              Transferable
+            </Badge>
+          )}
+          {isSelected && (
+            <CheckCircle className="h-5 w-5 text-primary" />
+          )}
+        </div>
+      </div>
     </div>
   );
 };
