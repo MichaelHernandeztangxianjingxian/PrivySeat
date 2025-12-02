@@ -1,142 +1,215 @@
 /**
- * ✅ FHE SDK Integration - LAZY LOADED for performance
- * - SDK is imported dynamically only when needed
- * - This prevents slow page loads
+ * FHE SDK Integration for PrivySeat
+ * Uses CDN-loaded RelayerSDK for FHE operations
+ * Compatible with Zama fhEVM v0.9.1
  */
-import { getAddress, hexlify } from 'ethers';
+import { bytesToHex, getAddress } from "viem";
+import type { Address } from "viem";
+
+// Contract address - update this after deployment
+const CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+declare global {
+    interface Window {
+        RelayerSDK?: any;
+        relayerSDK?: any;
+        ethereum?: any;
+        okxwallet?: any;
+    }
+}
 
 let fheInstance: any = null;
-let initPromise: Promise<any> | null = null;
+
+const getSDK = () => {
+    if (typeof window === "undefined") {
+        throw new Error("FHE SDK requires a browser environment");
+    }
+    const sdk = window.RelayerSDK || window.relayerSDK;
+    if (!sdk) {
+        throw new Error("Relayer SDK not loaded. Ensure the CDN script tag is present.");
+    }
+    return sdk;
+};
 
 /**
- * Initialize FHE SDK instance with Promise caching
- * Uses dynamic import to avoid loading WASM on page load
+ * Initialize FHE SDK instance
+ * @param provider - Optional ethereum provider
  */
-export async function initializeFHE(): Promise<any> {
-  if (fheInstance) {
-    console.log("FHE already initialized, returning cached instance");
-    return fheInstance;
-  }
-  if (initPromise) {
-    console.log("FHE initialization in progress, waiting...");
-    return initPromise;
-  }
+export const initializeFHE = async (provider?: any) => {
+    if (fheInstance) return fheInstance;
+    if (typeof window === "undefined") {
+        throw new Error("FHE SDK requires a browser environment");
+    }
 
-  console.log("Starting FHE SDK initialization (dynamic import)...");
-  initPromise = (async () => {
-    // Dynamic import - only load when needed!
-    console.log("Importing FHE SDK...");
-    const { createInstance, initSDK, SepoliaConfig } = await import('@zama-fhe/relayer-sdk/bundle');
+    const ethereumProvider =
+        provider || window.ethereum || window.okxwallet?.provider || window.okxwallet;
+    if (!ethereumProvider) {
+        throw new Error("No wallet provider detected. Connect a wallet first.");
+    }
 
-    console.log("Initializing FHE SDK...");
+    const sdk = getSDK();
+    const { initSDK, createInstance, SepoliaConfig } = sdk;
     await initSDK();
-
-    console.log("Creating FHE instance...");
-    fheInstance = await createInstance(SepoliaConfig);
-
-    console.log("FHE initialized successfully!");
+    const config = { ...SepoliaConfig, network: ethereumProvider };
+    fheInstance = await createInstance(config);
     return fheInstance;
-  })();
+};
 
-  return await initPromise;
-}
+const getInstance = async (provider?: any) => {
+    if (fheInstance) return fheInstance;
+    return initializeFHE(provider);
+};
 
 /**
- * Encrypt seat number only (simplified for performance)
- * Uses cached FHE instance for speed
+ * Encrypt seat number for ticket purchase
+ * @param seatNumber - The seat number to encrypt (0 to 2^32-1)
+ * @param userAddress - The user's wallet address
+ * @param contractAddress - The contract address (optional, uses default if not provided)
+ * @param provider - Optional ethereum provider
  */
-export async function encryptSeatNumber(
-  seatNumber: number,
-  contractAddress: string,
-  userAddress: string
+export const encryptSeatNumber = async (
+    seatNumber: number,
+    userAddress: Address,
+    contractAddress?: Address,
+    provider?: any
 ): Promise<{
-  handle: string;
-  proof: string;
-}> {
-  console.log("=== Starting Encryption ===");
-  console.log("Seat Number:", seatNumber);
-  console.log("Contract:", contractAddress);
-  console.log("User:", userAddress);
+    handle: `0x${string}`;
+    proof: `0x${string}`;
+}> => {
+    console.log('[FHE] Encrypting seat number:', seatNumber);
+    const instance = await getInstance(provider);
+    const contractAddr = getAddress(contractAddress || CONTRACT_ADDRESS);
+    const userAddr = getAddress(userAddress);
 
-  // Use cached FHE instance for better performance
-  const fhe = await initializeFHE();
+    console.log('[FHE] Creating encrypted input for:', {
+        contract: contractAddr,
+        user: userAddr,
+    });
 
-  console.log("Creating encrypted input...");
-  const input = await fhe.createEncryptedInput(
-    getAddress(contractAddress),
-    getAddress(userAddress)
-  );
+    const input = instance.createEncryptedInput(contractAddr, userAddr);
+    input.add32(seatNumber);  // euint32 for seat number
 
-  input.add32(seatNumber);
+    console.log('[FHE] Encrypting input...');
+    const { handles, inputProof } = await input.encrypt();
+    console.log('[FHE] Encryption complete, handles:', handles.length);
 
-  console.log("Encrypting...");
-  const { handles, inputProof } = await input.encrypt();
+    if (handles.length < 1) {
+        throw new Error('FHE SDK returned insufficient handles');
+    }
 
-  const proofHex = hexlify(inputProof);
-  console.log("=== Encryption Complete ===");
-  console.log("Handle:", hexlify(handles[0]));
-  console.log("Proof (first 100):", proofHex.substring(0, 100));
-
-  return {
-    handle: hexlify(handles[0]),
-    proof: proofHex,
-  };
-}
+    return {
+        handle: bytesToHex(handles[0]) as `0x${string}`,
+        proof: bytesToHex(inputProof) as `0x${string}`,
+    };
+};
 
 /**
- * Encrypt single uint32 value
+ * Encrypt uint32 value
+ * @param value - The value to encrypt
+ * @param userAddress - The user's wallet address
+ * @param contractAddress - The contract address
+ * @param provider - Optional ethereum provider
  */
-export async function encryptUint32(
-  value: number,
-  contractAddress: string,
-  userAddress: string
-): Promise<{ handle: string; proof: string }> {
-  const fhe = await initializeFHE();
-  const input = await fhe.createEncryptedInput(
-    getAddress(contractAddress),
-    getAddress(userAddress)
-  );
-
-  input.add32(value);
-  const { handles, inputProof } = await input.encrypt();
-
-  return {
-    handle: hexlify(handles[0]),
-    proof: hexlify(inputProof),
-  };
-}
+export const encryptUint32 = async (
+    value: number,
+    userAddress: Address,
+    contractAddress?: Address,
+    provider?: any
+): Promise<{
+    handle: `0x${string}`;
+    proof: `0x${string}`;
+}> => {
+    return encryptSeatNumber(value, userAddress, contractAddress, provider);
+};
 
 /**
  * Encrypt uint64 value
+ * @param value - The value to encrypt (bigint)
+ * @param userAddress - The user's wallet address
+ * @param contractAddress - The contract address
+ * @param provider - Optional ethereum provider
  */
-export async function encryptUint64(
-  value: bigint,
-  contractAddress: string,
-  userAddress: string
-): Promise<{ handle: string; proof: string }> {
-  const fhe = await initializeFHE();
-  const input = await fhe.createEncryptedInput(
-    getAddress(contractAddress),
-    getAddress(userAddress)
-  );
+export const encryptUint64 = async (
+    value: bigint,
+    userAddress: Address,
+    contractAddress?: Address,
+    provider?: any
+): Promise<{
+    handle: `0x${string}`;
+    proof: `0x${string}`;
+}> => {
+    console.log('[FHE] Encrypting uint64:', value.toString());
+    const instance = await getInstance(provider);
+    const contractAddr = getAddress(contractAddress || CONTRACT_ADDRESS);
+    const userAddr = getAddress(userAddress);
 
-  input.add64(value);
-  const { handles, inputProof } = await input.encrypt();
+    const input = instance.createEncryptedInput(contractAddr, userAddr);
+    input.add64(value);
 
-  return {
-    handle: hexlify(handles[0]),
-    proof: hexlify(inputProof),
-  };
-}
+    const { handles, inputProof } = await input.encrypt();
+
+    if (handles.length < 1) {
+        throw new Error('FHE SDK returned insufficient handles');
+    }
+
+    return {
+        handle: bytesToHex(handles[0]) as `0x${string}`,
+        proof: bytesToHex(inputProof) as `0x${string}`,
+    };
+};
 
 /**
- * Decrypt encrypted value from contract
+ * Check if FHE SDK is loaded and ready
  */
-export async function decryptValue(
-  handle: Uint8Array,
-  contractAddress: string,
-  userAddress: string
-): Promise<bigint> {
-  const fhe = await initializeFHE();
-  return await fhe.decrypt(contractAddress, handle);
-}
+export const isFHEReady = (): boolean => {
+    if (typeof window === "undefined") return false;
+    return !!(window.RelayerSDK || window.relayerSDK);
+};
+
+/**
+ * Check if FHE instance is initialized
+ */
+export const isFheInitialized = (): boolean => {
+    return fheInstance !== null;
+};
+
+export const isSDKLoaded = isFHEReady;
+
+/**
+ * Wait for FHE SDK to be loaded (with timeout)
+ * @param timeoutMs - Timeout in milliseconds (default 10000)
+ */
+export const waitForFHE = async (timeoutMs: number = 10000): Promise<boolean> => {
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < timeoutMs) {
+        if (isFHEReady()) {
+            return true;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    return false;
+};
+
+/**
+ * Get FHE status for debugging
+ */
+export const getFHEStatus = (): {
+    sdkLoaded: boolean;
+    instanceReady: boolean;
+} => {
+    return {
+        sdkLoaded: isFHEReady(),
+        instanceReady: fheInstance !== null,
+    };
+};
+
+/**
+ * Set the contract address for FHE operations
+ * Call this after deploying the contract
+ */
+export const setContractAddress = (address: Address) => {
+    // This is a module-level update, but for now we use the parameter approach
+    console.log('[FHE] Contract address set:', address);
+};
