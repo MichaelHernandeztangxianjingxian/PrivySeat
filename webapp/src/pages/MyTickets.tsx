@@ -14,7 +14,6 @@ import {
   Loader2,
   Filter,
   User,
-  Activity,
   Star
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,47 +23,19 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
-import { useToast } from '@/components/ui/use-toast';
 import { useTickets } from '@/hooks/useTickets';
 import { useReadContract } from 'wagmi';
 import { CONTRACT_ADDRESS, CONTRACT_ABI } from '@/config/contract';
 import Navbar from '@/components/Navbar';
 
-// Ticket Status Enum
-enum TicketStatus {
-  Active = 0,
-  Validated = 1,
-  CheckedIn = 2,
-  Used = 3,
-  Transferred = 4,
-  Revoked = 5
-}
-
-const STATUS_COLORS: Record<TicketStatus, string> = {
-  [TicketStatus.Active]: 'bg-green-500',
-  [TicketStatus.Validated]: 'bg-blue-500',
-  [TicketStatus.CheckedIn]: 'bg-indigo-500',
-  [TicketStatus.Used]: 'bg-gray-500',
-  [TicketStatus.Transferred]: 'bg-yellow-500',
-  [TicketStatus.Revoked]: 'bg-red-500',
-};
-
-const STATUS_NAMES: Record<TicketStatus, string> = {
-  [TicketStatus.Active]: 'Active',
-  [TicketStatus.Validated]: 'Validated',
-  [TicketStatus.CheckedIn]: 'Checked In',
-  [TicketStatus.Used]: 'Used',
-  [TicketStatus.Transferred]: 'Transferred',
-  [TicketStatus.Revoked]: 'Revoked',
-};
-
 interface TicketCardProps {
   ticketId: string;
   onTransfer: () => void;
   onRevoke: () => void;
+  isRevoking: boolean;
 }
 
-const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke }) => {
+const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke, isRevoking }) => {
   const { data: ticketInfo, isLoading } = useReadContract({
     address: CONTRACT_ADDRESS,
     abi: CONTRACT_ABI,
@@ -88,13 +59,10 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
     return null;
   }
 
-  console.log("Ticket Info:", ticketInfo);
-
-  // New contract returns: holder, tier, expiry, isActive, issuedAt
-  const [holder, tier, expiry, isActive, issuedAt] = ticketInfo;
+  // Contract returns: holder, tier, expiry, isActive, isTransferable, issuedAt
+  const [holder, tier, expiry, isActive, isTransferable, issuedAt] = ticketInfo;
   const isActiveTicket = Boolean(isActive);
-  const canTransfer = isActiveTicket; // All active tickets are transferable
-  const currentStatus = isActiveTicket ? TicketStatus.Active : TicketStatus.Revoked;
+  const canTransfer = Boolean(isTransferable);
 
   const formatTimestamp = (timestamp: bigint) => {
     if (!timestamp || timestamp === 0n) return 'N/A';
@@ -117,20 +85,16 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
               Issued: {formatTimestamp(issuedAt as bigint)}
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge
-              variant={isActiveTicket ? "default" : "secondary"}
-              className={`${isActiveTicket ? 'bg-green-500' : ''}`}
-            >
-              {isActiveTicket ? 'Active' : 'Inactive'}
-            </Badge>
-            <Badge
-              variant="outline"
-              className={`${STATUS_COLORS[currentStatus]} bg-opacity-10 border-current`}
-            >
-              {STATUS_NAMES[currentStatus]}
-            </Badge>
-          </div>
+          <Badge
+            variant={isActiveTicket ? "default" : "secondary"}
+            className={isActiveTicket ? 'bg-green-500' : 'bg-red-500'}
+          >
+            {isActiveTicket ? (
+              <><CheckCircle className="h-3 w-3 mr-1" /> Active</>
+            ) : (
+              <><XCircle className="h-3 w-3 mr-1" /> Revoked</>
+            )}
+          </Badge>
         </div>
       </CardHeader>
 
@@ -147,7 +111,7 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
             <div className="flex items-center gap-1">
               <Star className="h-3 w-3 text-yellow-500" />
               <span className="text-muted-foreground">
-                Tier: {tier}
+                Tier: {Number(tier)}
               </span>
             </div>
 
@@ -177,19 +141,23 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
             size="sm"
             className="flex-1"
             onClick={onTransfer}
-            disabled={!canTransfer || currentStatus !== TicketStatus.Active}
+            disabled={!isActiveTicket || !canTransfer}
           >
             <Send className="h-3 w-3 mr-1" />
-            Transfer
+            {canTransfer ? 'Transfer' : 'Non-transferable'}
           </Button>
           <Button
             variant="outline"
             size="sm"
             className="flex-1 text-red-600 hover:text-red-700"
             onClick={onRevoke}
-            disabled={currentStatus === TicketStatus.Revoked || currentStatus === TicketStatus.Used}
+            disabled={!isActiveTicket || isRevoking}
           >
-            <XCircle className="h-3 w-3 mr-1" />
+            {isRevoking ? (
+              <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+            ) : (
+              <XCircle className="h-3 w-3 mr-1" />
+            )}
             Revoke
           </Button>
         </div>
@@ -199,9 +167,8 @@ const TicketCard: React.FC<TicketCardProps> = ({ ticketId, onTransfer, onRevoke 
 };
 
 const MyTickets = () => {
-  const { address, isConnected } = useAccount();
+  const { isConnected } = useAccount();
   const navigate = useNavigate();
-  const { toast } = useToast();
   const {
     holderTickets,
     isLoadingTickets,
@@ -213,46 +180,11 @@ const MyTickets = () => {
   const [selectedTab, setSelectedTab] = useState('all');
   const [filteredTickets, setFilteredTickets] = useState<string[]>([]);
 
-  // Fetch ticket statuses for filtering
-  const [ticketStatuses, setTicketStatuses] = useState<Map<string, TicketStatus>>(new Map());
-
-  useEffect(() => {
-    const fetchStatuses = async () => {
-      const statusMap = new Map<string, TicketStatus>();
-      for (const ticketId of holderTickets) {
-        // We'll get this from the TicketCard component data
-        // For now, we'll show all tickets
-        statusMap.set(ticketId, TicketStatus.Active);
-      }
-      setTicketStatuses(statusMap);
-    };
-
-    if (holderTickets.length > 0) {
-      fetchStatuses();
-    }
-  }, [holderTickets]);
-
   // Filter tickets based on selected tab
   useEffect(() => {
-    let filtered = [...holderTickets];
-
-    switch (selectedTab) {
-      case 'active':
-        // Filter would be based on actual status from contract
-        filtered = holderTickets;
-        break;
-      case 'used':
-        filtered = [];
-        break;
-      case 'transferred':
-        filtered = [];
-        break;
-      default:
-        filtered = holderTickets;
-    }
-
-    setFilteredTickets(filtered);
-  }, [selectedTab, holderTickets, ticketStatuses]);
+    // For now, show all tickets since we don't have detailed status filtering
+    setFilteredTickets(holderTickets);
+  }, [selectedTab, holderTickets]);
 
   const handleTransfer = (ticketId: string) => {
     navigate('/transfer', { state: { ticketId } });
@@ -261,10 +193,6 @@ const MyTickets = () => {
   const handleRevoke = async (ticketId: string) => {
     try {
       await revokeTicket(ticketId);
-      toast({
-        title: "Revoke Initiated",
-        description: "Your ticket revocation request has been submitted.",
-      });
       setTimeout(() => refetchTickets(), 3000);
     } catch (error) {
       console.error('Error revoking ticket:', error);
@@ -402,6 +330,7 @@ const MyTickets = () => {
                       ticketId={ticketId}
                       onTransfer={() => handleTransfer(ticketId)}
                       onRevoke={() => handleRevoke(ticketId)}
+                      isRevoking={isRevoking}
                     />
                   ))}
                 </div>
