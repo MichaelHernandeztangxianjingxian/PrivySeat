@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Shield, Lock, Eye } from 'lucide-react';
+import { Shield, Lock, Eye, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import cinemaBg from '@/assets/cinema-bg.jpg';
 
@@ -46,8 +46,8 @@ const Hero = () => {
 
           {/* Subheading */}
           <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto">
-            Experience the future of event ticketing with blockchain-powered privacy protection. 
-            Your seat information stays yours, guaranteed.
+            Experience the future of event ticketing with FHE-powered privacy protection.
+            Your seat information stays encrypted, transferable, and always under your control.
           </p>
 
           {/* CTA Buttons */}
@@ -65,18 +65,24 @@ const Hero = () => {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-8 pt-12 max-w-3xl mx-auto">
+          <div className="grid grid-cols-4 gap-6 pt-12 max-w-4xl mx-auto">
             <div className="space-y-2">
               <div className="text-3xl md:text-4xl font-bold text-primary">100%</div>
-              <div className="text-sm text-muted-foreground">Privacy Protected</div>
+              <div className="text-sm text-muted-foreground">FHE Encrypted</div>
             </div>
             <div className="space-y-2">
-              <div className="text-3xl md:text-4xl font-bold text-accent">50K+</div>
-              <div className="text-sm text-muted-foreground">Tickets Secured</div>
+              <div className="text-3xl md:text-4xl font-bold text-accent">
+                <Send className="w-8 h-8 md:w-10 md:h-10 mx-auto" />
+              </div>
+              <div className="text-sm text-muted-foreground">P2P Transferable</div>
             </div>
             <div className="space-y-2">
               <div className="text-3xl md:text-4xl font-bold text-primary-glow">Zero</div>
-              <div className="text-sm text-muted-foreground">Data Breaches</div>
+              <div className="text-sm text-muted-foreground">Data Exposure</div>
+            </div>
+            <div className="space-y-2">
+              <div className="text-3xl md:text-4xl font-bold text-primary">Zama</div>
+              <div className="text-sm text-muted-foreground">FHE Powered</div>
             </div>
           </div>
         </div>

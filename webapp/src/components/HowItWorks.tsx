@@ -8,18 +8,18 @@ const steps = [
   },
   {
     number: '02',
-    title: 'Purchase Tickets',
-    description: 'Buy tickets with cryptocurrency. Your identity remains private throughout.',
+    title: 'Book with FHE Encryption',
+    description: 'Your seat number is encrypted using Zama FHE before being stored on-chain. Only you can decrypt it.',
   },
   {
     number: '03',
-    title: 'Encrypted Storage',
-    description: 'Tickets are stored on-chain with zero-knowledge encryption protecting your data.',
+    title: 'Transfer Privately',
+    description: 'Transfer tickets to friends or resell them. The new holder automatically gets decryption access via smart contract.',
   },
   {
     number: '04',
-    title: 'Attend Privately',
-    description: 'Verify your ticket at the venue without revealing personal information.',
+    title: 'Decrypt & Attend',
+    description: 'Decrypt your seat number when needed. Present your ticket at the venue with full privacy protection.',
   },
 ];
 
@@ -32,7 +32,7 @@ const HowItWorks = () => {
             How It <span className="bg-gradient-primary bg-clip-text text-transparent">Works</span>
           </h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Privacy-first ticketing in four simple steps
+            FHE-powered ticketing with private transfers in four simple steps
           </p>
         </div>
 

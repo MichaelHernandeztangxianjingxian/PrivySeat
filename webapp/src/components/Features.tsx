@@ -1,21 +1,21 @@
-import { Shield, Lock, Eye, CheckCircle, Fingerprint, Wallet } from 'lucide-react';
+import { Shield, Lock, Eye, CheckCircle, Send, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 
 const features = [
   {
     icon: Shield,
-    title: 'Zero-Knowledge Proofs',
-    description: 'Verify ticket ownership without revealing your identity or seat information to anyone.',
+    title: 'FHE Encryption',
+    description: 'Your seat information is encrypted using Fully Homomorphic Encryption, remaining private on-chain.',
   },
   {
     icon: Lock,
-    title: 'End-to-End Encryption',
-    description: 'Your personal data is encrypted on the blockchain, accessible only by you.',
+    title: 'Zama Protocol',
+    description: 'Built on Zama fhEVM, enabling confidential smart contracts with military-grade encryption.',
   },
   {
-    icon: Eye,
-    title: 'Anonymous Attendance',
-    description: 'Attend events without exposing your identity to organizers or other attendees.',
+    icon: Send,
+    title: 'Private Transfers',
+    description: 'Transfer tickets to others while keeping seat data encrypted. New holders automatically gain decryption access.',
   },
   {
     icon: CheckCircle,
@@ -23,14 +23,14 @@ const features = [
     description: 'Blockchain verification ensures your ticket is genuine, eliminating counterfeits.',
   },
   {
-    icon: Fingerprint,
-    title: 'Biometric Security',
-    description: 'Optional biometric verification adds an extra layer of security to your tickets.',
+    icon: Eye,
+    title: 'Selective Disclosure',
+    description: 'Only reveal your seat number when needed. Your private data stays encrypted until you choose to decrypt.',
   },
   {
     icon: Wallet,
     title: 'Self-Custody',
-    description: 'You maintain full control of your tickets in your own crypto wallet.',
+    description: 'You maintain full control of your tickets in your own crypto wallet with complete ownership.',
   },
 ];
 
@@ -45,7 +45,7 @@ const Features = () => {
             </span>
           </h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Built on cutting-edge blockchain technology to protect your identity and data
+            Powered by Zama's Fully Homomorphic Encryption for true on-chain privacy
           </p>
         </div>
 
